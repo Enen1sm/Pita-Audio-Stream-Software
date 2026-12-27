@@ -1,0 +1,63 @@
+/* Pita Design Tokens — Opsi C: Arsip Kaset Indie (DESIGN.md) */
+:root {
+  /* Permukaan & Tinta (OKLCH) */
+  --color-paper: oklch(93.5% 0.010 215);
+  --color-paper-2: oklch(89.5% 0.012 215);
+  --color-paper-3: oklch(85.5% 0.014 215);
+  --color-surface-elevated: oklch(96.5% 0.008 215);
+  --color-ink: oklch(20% 0.025 240);
+  --color-ink-2: oklch(34% 0.020 238);
+  --color-muted: oklch(45% 0.018 235);
+  --color-rule: oklch(80% 0.014 220);
+  --color-border-control: oklch(60% 0.016 225);
+
+  /* Sinyal & Status */
+  --color-accent: oklch(51% 0.18 40);
+  --color-accent-hover: oklch(46% 0.18 40);
+  --color-accent-ink: oklch(98.5% 0.005 80);
+  --color-focus: oklch(48% 0.20 40);
+  --color-danger: oklch(50% 0.19 25);
+  --color-success: oklch(48% 0.14 155);
+
+  /* Tipografi */
+  --font-sans: "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, monospace;
+
+  /* Skala Tipe Operate (fixed rem, rasio ~1.18) */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+
+  /* Skala Spasi */
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 36px;
+  --space-2xl: 56px;
+
+  /* Kontainer & Radius */
+  --container-max: 1360px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+
+  /* Dimensi Chrome */
+  --topbar-height: 60px;
+  --playerbar-height: 76px;
+  --bottomnav-height: 58px;
+
+  /* Z-index & Gerak */
+  --z-base: 1;
+  --z-sticky-nav: 300;
+  --z-player: 350;
+  --z-drawer: 400;
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

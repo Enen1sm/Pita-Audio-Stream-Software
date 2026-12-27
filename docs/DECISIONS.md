@@ -2,7 +2,7 @@
 
 ## ADR-001: Stack Rust End-to-End & Pilihan Mode Leptos (CSR vs SSR)
 
-- **Status:** Diusulkan (Menunggu persetujuan pengguna di akhir Fase 0)
+- **Status:** **Disetujui pengguna** (27 Des 2026) — Leptos `0.8` CSR via `trunk` + Axum `0.8` + SQLx `0.9.1`.
 - **Konteks:** Pita membutuhkan backend HTTP Range streaming, database SQLite, serta frontend PWA dengan HTML + CSS biasa dan pemutar audio persisten lintas rute.
 - **Versi Stabil Resmi yang Diverifikasi (crates.io / docs.rs):**
   - `axum`: `0.8.9`

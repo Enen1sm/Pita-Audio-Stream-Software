@@ -2,7 +2,7 @@
 
 > **Dokumen ini adalah satu-satunya sumber kebenaran desain (*Single Source of Truth*) untuk Pita**, termasuk apabila terdapat perbedaan aturan antara skill `impeccable` dan `hallmark`.
 
-**Status:** Draf Fase 0 — **Menunggu pengguna memilih 1 dari 3 Arah Visual** di bawah sebelum token final dikunci dan kode UI dibangun.
+**Status:** Terkunci untuk Fase 1+ — **Opsi C: Arsip Kaset Indie** (dipilih pengguna).
 
 ---
 
@@ -97,8 +97,74 @@
 
 ---
 
-## 4. Sistem Terkunci (Diisi Setelah Pilihan Pengguna)
+## 4. Sistem Terkunci (Opsi C — *Arsip Kaset Indie*)
 
-- **Arah Terpilih:** *[Menunggu pilihan pengguna: Opsi A / Opsi B / Opsi C]*
-- **Token CSS Final (`tokens.css`):** *[Akan dikunci pada awal Fase 1 setelah arah dipilih]*
-- **Komponen Inti:** *[Transport Bar / Mini Player, Track Row, Queue Drawer, Search Bar, License Badge, Upload Form, Empty/Loading/Error States]*
+- **Arah Terpilih:** **Opsi C — *Arsip Kaset Indie*** (Netral Sejuk *Putty* & Tinta *Deep Navy*, aksen jingga kaset).
+- **Skena Fisik & Struktur Utama:**
+  - Terinspirasi label kertas kaset independen dan katalog arsip rilisan komunitas.
+  - **Chrome Navigasi:** Meninggalkan pola sidebar kiri permanen ala Spotify; desktop memakai **bilah navigasi atas (*top bar*)** satu baris berisi wordmark Pita, tautan tujuan utama (Beranda, Pencarian, Koleksi), bilah cari ringkas, dan tautan Akun/Unggah; perangkat mobile memakai header atas ringkas + **bilah navigasi bawah (*bottom nav*)** di atas mini player (atau di bawah mini player agar mudah dijangkau ibu jari).
+  - **Permukaan & Pembatas:** Permukaan bertingkat lewat perbedaan kecerahan (`--color-paper` -> `--color-paper-2` -> `--color-paper-3`) dan garis tipis `1px` (`--color-rule`). Tanpa kartu bersarang (*card-in-card*), tanpa bayangan mengambang besar (*wide soft shadow*), tanpa gradasi ungu-biru.
+- **Token CSS Final (`crates/web/styles/tokens.css`):**
+  ```css
+  :root {
+    /* Permukaan & Tinta (OKLCH) */
+    --color-paper: oklch(93.5% 0.010 215);
+    --color-paper-2: oklch(89.5% 0.012 215);
+    --color-paper-3: oklch(85.5% 0.014 215);
+    --color-surface-elevated: oklch(96.5% 0.008 215);
+    --color-ink: oklch(20% 0.025 240);
+    --color-ink-2: oklch(34% 0.020 238);
+    --color-muted: oklch(45% 0.018 235);
+    --color-rule: oklch(80% 0.014 220);
+    --color-border-control: oklch(60% 0.016 225); /* >= 3:1 terhadap surface-elevated */
+
+    /* Sinyal & Status */
+    --color-accent: oklch(51% 0.18 40);       /* Jingga kaset teruji >= 4.5:1 dgn accent-ink putih, >= 3:1 di putty */
+    --color-accent-hover: oklch(46% 0.18 40);
+    --color-accent-ink: oklch(98.5% 0.005 80);
+    --color-focus: oklch(48% 0.20 40);
+    --color-danger: oklch(50% 0.19 25);
+    --color-success: oklch(48% 0.14 155);
+
+    /* Tipografi */
+    --font-sans: "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+    --font-mono: "Red Hat Mono", ui-monospace, monospace;
+
+    /* Skala Tipe Operate (rasio ~1.18, fixed rem) */
+    --text-xs: 0.8125rem;   /* 13px - metadata & badge lisensi */
+    --text-sm: 0.875rem;    /* 14px - label kontrol & navigasi sekunder */
+    --text-md: 1rem;        /* 16px - teks isi standar */
+    --text-lg: 1.1875rem;   /* 19px - subjudul / judul blok */
+    --text-xl: 1.5rem;      /* 24px - judul bagian */
+    --text-2xl: 2rem;       /* 32px - judul halaman */
+
+    /* Spasi (skala konsisten) */
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 36px;
+    --space-2xl: 56px;
+
+    /* Kontainer & Radius */
+    --container-max: 1360px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-pill: 999px;
+    --rule-hair: 1px;
+
+    /* Z-Index & Gerak */
+    --z-base: 1;
+    --z-sticky-nav: 300;
+    --z-player: 350;
+    --z-drawer: 400;
+    --dur-micro: 120ms;
+    --dur-short: 200ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ```
+- **Catatan Kontras & Skala:**
+  - `--color-ink` (`L 20%`) di atas `--color-paper` (`L 93.5%`) dan `--color-paper-2` (`L 89.5%`) menghasilkan rasio kontras > 10:1.
+  - `--color-accent` disetel ke `oklch(51% 0.18 40)` agar baik teks putih `--color-accent-ink` di atas tombol aksen maupun ikon/teks aksen di atas `--color-paper` sama-sama memenuhi kontras aman (>= 4.5:1 untuk teks tombol dan >= 3:1 di atas putty).
+- **Komponen Inti:** Top Nav Bar, Mobile Bottom Nav, Track Index Row (tanpa kartu bersarang), Album Sleeve Item (1px frame), Persistent Transport Bar / Mini Player, Queue Drawer, License Attribution Pill, Empty / Loading / Error States.

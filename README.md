@@ -2,9 +2,25 @@
 
 **Pita** adalah aplikasi web (PWA) audio streaming berbasis Rust dengan pengalaman inti setara layanan musik modern (pemutaran berkesinambungan dengan mini player, antrean, pencarian, pustaka, playlist, favorit, riwayat putar, unggah audio, dan kontrol Media Session), dibangun di atas identitas visual sendiri serta kepatuhan konten legal (file milik pengguna dan musik berlisensi Creative Commons).
 
-> **Status saat ini:** Fase 0 (Inisiasi, Rencana Arsitektur, `PRODUCT.md`, dan `DESIGN.md`). Belum ada kode Rust atau UI yang dikompilasi; menunggu persetujuan stack detail dan pilihan arah visual sebelum memasuki Fase 1.
+> **Status saat ini:** Fase 1 selesai di branch `feat/phase-1-workspace-design-system` (Cargo workspace, skema SQLite, endpoint health/overview, dan fondasi UI Opsi C *Arsip Kaset Indie*). Menunggu persetujuan untuk merge ke `main` dan masuk ke Fase 2 (Player Inti & HTTP Range Streaming).
 
-## Arsitektur Workspace (Rencana)
+## Menjalankan Secara Lokal (Pengembangan)
+
+1. Salin `.env.example` menjadi `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+2. Bangun frontend WebAssembly (PWA) dengan Trunk:
+   ```bash
+   cd crates/web && trunk build
+   ```
+3. Jalankan backend Axum dari root repositori:
+   ```bash
+   cargo run -p pita-server
+   ```
+4. Buka `http://127.0.0.1:3000` di browser.
+
+## Arsitektur Workspace
 
 ```text
 Pita-Audio-Stream-Software/
