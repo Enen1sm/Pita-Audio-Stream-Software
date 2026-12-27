@@ -1,0 +1,61 @@
+# Peta Jalan Pengembangan (Roadmap) — Pita
+
+## Arsitektur Modular
+
+Seluruh kode akan diorganisasi dalam Cargo workspace dengan batas modul yang jelas agar fitur unik di masa depan dapat ditambahkan melalui `docs/features/` tanpa merusak modul inti:
+
+- `crates/shared`: Model domain, DTO API (`Track`, `Album`, `Artist`, `Playlist`, `QueueItem`, `LicenseAttribution`, `UserProfile`), validasi metadata, tanpa ketergantungan I/O.
+- `crates/server`:
+  - `auth`: Registrasi, login, hashing password Argon2, manajemen sesi cookie `HttpOnly`.
+  - `storage`: Penyimpanan file audio aman (nama file terhash/UUID, validasi ekstensi/MIME, pembacaan metadata & durasi via `lofty`), terpisah dari logika HTTP agar mudah diganti ke object storage di masa depan.
+  - `library`: CRUD track, album, artis, playlist, favorit, riwayat putar, pencarian SQLite (`FTS5` atau query terindeks).
+  - `streaming`: Endpoint audio dengan dukungan penuh HTTP `Range` (`206 Partial Content`, `Accept-Ranges: bytes`, `Content-Range`, `ETag`).
+- `crates/web` (Leptos PWA):
+  - `player`: State global pemutar (`AudioEngine`, antrean, shuffle, repeat, volume, posisi seek), komponen mini player persisten, integrasi Media Session API.
+  - `library`: Halaman Beranda, Pencarian, Album, Artis, Library, Playlist, Favorit, Riwayat Putar.
+  - `auth` & `upload`: Halaman masuk/daftar, formulir unggah audio dan atribusi lisensi CC.
+  - `design-system`: Token CSS dari `DESIGN.md`, komponen atomik yang konsisten.
+
+---
+
+## Rencana Fase
+
+### Fase 0 — Inisiasi, Desain & Perencanaan *(Saat ini)*
+- [x] Clone & inspeksi repositori GitHub.
+- [x] Periksa ketersediaan dan baca dokumen skill `impeccable` & `hallmark`.
+- [x] Verifikasi versi stabil terbaru pustaka Rust resmi di crates.io / docs.rs.
+- [x] Tulis `PRODUCT.md`, `DESIGN.md` (termasuk 3 arah visual), `README.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `CHANGELOG.md`, `.env.example`, `.gitignore`.
+- [ ] **Persetujuan pengguna:** Pilihan arah visual (Opsi A / B / C), persetujuan stack Rust & versi crate, serta rencana instalasi toolchain Rust lokal.
+
+### Fase 1 — Fondasi Cargo Workspace & Design System
+- Persiapkan toolchain Rust (`rustup`, `rustc`, `cargo`, target `wasm32-unknown-unknown`, `trunk`).
+- Inisiasi Cargo workspace (`crates/shared`, `crates/server`, `crates/web`).
+- Konfigurasi SQLx + SQLite migrasi awal (skema tabel `users`, `sessions`, `artists`, `albums`, `tracks`, `playlists`, `playlist_tracks`, `favorites`, `play_history`).
+- Implementasi fondasi CSS dari `DESIGN.md` (`tokens.css`, `base.css`, layout shell responsif, routing dasar, navigasi keyboard, empty/loading/error states).
+- Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, build Trunk WASM, uji browser mobile & desktop, `/impeccable audit` & `/impeccable critique`.
+
+### Fase 2 — Player Inti & Streaming HTTP Range
+- Endpoint streaming audio di `crates/server` dengan HTTP Range (`206 Partial Content`) untuk seek mulus di file audio besar/panjang.
+- Seeder/dukungan audio sampel berlisensi bebas (CC0 / CC BY) lengkap dengan atribusi untuk pengujian.
+- State global player di `crates/web` (play/pause, next/prev, seek akurat, volume/mute, shuffle, repeat off/all/one, manajemen antrean).
+- Mini player persisten yang tidak pernah menghentikan audio saat berpindah rute.
+- Integrasi Media Session API (judul, artis, album, sampul, handler play/pause/next/prev/seekto dari lock screen & tombol media).
+- Verifikasi penuh + uji browser mobile & desktop + audit/critique UI.
+
+### Fase 3 — Library, Playlist, & Pencarian
+- Halaman Beranda, Pencarian instan (track, album, artis, playlist), Halaman Album, dan Halaman Artis.
+- CRUD Playlist (buat, ubah nama/deskripsi, tambah/hapus/urutkan lagu).
+- Lagu Favorit dan Riwayat Putar (mencatat pemutaran nyata setelah durasi ambang tertentu).
+- Halaman/panel detail atribusi lisensi CC setiap lagu.
+- Verifikasi penuh + uji browser mobile & desktop + audit/critique UI.
+
+### Fase 4 — Autentikasi & Unggah Audio
+- Registrasi & Login pengguna (Argon2 + sesi cookie `HttpOnly` di SQLite).
+- Proteksi rute mutasi (unggah, ubah/hapus playlist milik pengguna, favorit, riwayat pribadi).
+- Pipeline unggah audio (validasi format MP3/FLAC/OGG/WAV/M4A, batas ukuran, ekstraksi durasi & tag dengan `lofty`, form wajib atribusi kepemilikan atau lisensi CC).
+- Verifikasi penuh + uji browser mobile & desktop + audit/critique UI.
+
+### Fase 5 — Polish, PWA, Aksesibilitas & Deploy
+- Manifest PWA (`manifest.webmanifest`) dan Service Worker untuk App Shell (tanpa mengganggu streaming Range audio).
+- Uji performa, audit aksesibilitas keyboard & screen reader, audit `prefers-reduced-motion`, dan sweep final `impeccable` + `hallmark`.
+- Panduan deploy mandiri (*self-hosting*) + Docker/systemd opsional sesuai kebutuhan pengguna.

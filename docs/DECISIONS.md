@@ -1,0 +1,55 @@
+# Catatan Keputusan Arsitektur (ADR) — Pita
+
+## ADR-001: Stack Rust End-to-End & Pilihan Mode Leptos (CSR vs SSR)
+
+- **Status:** Diusulkan (Menunggu persetujuan pengguna di akhir Fase 0)
+- **Konteks:** Pita membutuhkan backend HTTP Range streaming, database SQLite, serta frontend PWA dengan HTML + CSS biasa dan pemutar audio persisten lintas rute.
+- **Versi Stabil Resmi yang Diverifikasi (crates.io / docs.rs):**
+  - `axum`: `0.8.9`
+  - `tokio`: `1.55.0`
+  - `tower-http`: `0.7.1`
+  - `sqlx`: `0.9.1` *(catatan: mensyaratkan Rust toolchain >= 1.94.0; alternatif stabil `0.8.x` jika memakai `tower-sessions-sqlx-store 0.16.0`)*
+  - `leptos`: `0.8.23` dan `leptos_router`: `0.8.17`
+  - `wasm-bindgen`: `0.2.130` dan `web-sys`: `0.3.107`
+  - `gloo-net`: `0.8.0`
+  - `trunk` (bundler WASM): `0.22.2`
+  - `serde`: `1.0.230`
+  - `argon2`: `0.6.0`
+  - `lofty` (pembacaan metadata/durasi audio): `0.22.3` *(v0.22.4 tercatat di-yank di crates.io)*
+- **Pilihan yang Diusulkan (Leptos CSR via Trunk vs SSR via `leptos_axum`):**
+  - **Rekomendasi: Leptos 0.8 CSR (kompilasi WASM via Trunk) + Axum 0.8 sebagai server API, HTTP Range streaming, dan penyaji file statis `dist/` pada produksi.**
+  - **Alasan:**
+    1. Pita adalah aplikasi audio streaming interaktif (PWA), bukan situs konten statis yang bergantung pada SEO publik.
+    2. Pemutaran audio `<audio>`, antrean reaktif, dan Media Session API sepenuhnya berjalan di sisi klien; CSR menghindari risiko *hydration mismatch* dan kerumitan dual-compile server/client saat mengembangkan komponen player.
+    3. Aplikasi dapat dijalankan dengan satu server Axum di produksi yang menyajikan REST/Range API sekaligus hasil build statis Trunk, dan mendukung pola *App Shell* PWA secara alami.
+  - **Alternatif:** `leptos_axum` SSR (`cargo-leptos`) — unggul untuk SEO dan First Contentful Paint halaman publik, namun lebih kompleks pada pipeline build, membutuhkan kompilasi ganda serta pemisahan ketat kode server-only vs client-only di setiap komponen.
+
+---
+
+## ADR-002: Kebijakan JavaScript Minimal
+
+- **Status:** Ditetapkan sebagai aturan proyek
+- **Aturan:** Seluruh logika UI dan kontrol pemutar ditulis dalam Rust (`leptos`, `wasm-bindgen`, `web-sys`). JavaScript hanya diizinkan bila API browser belum tersedia secara ergonomis di `web-sys` atau wajib berada di konteks non-WASM, antara lain kandidat berikut (akan diverifikasi per fase):
+  1. `sw.js` (Service Worker PWA) — berjalan di Worker context terpisah di luar modul WASM utama.
+  2. Helper kecil Media Session (`navigator.mediaSession.setActionHandler` untuk `seekto` jika binding `web-sys` memerlukan penyesuaian detail `MediaSessionActionDetails`) — hanya ditambahkan bila terbukti dibutuhkan saat implementasi Fase 2, dan akan dicatat spesifik di file ini.
+
+---
+
+## ADR-003: Streaming Audio dengan HTTP Range Request & Penyimpanan Terpisah
+
+- **Status:** Direncanakan
+- **Keputusan:** File audio disimpan di direktori lokal terkonfigurasi (`PITA_AUDIO_DIR`) menggunakan ID acak/UUID (bukan nama file asli pengguna untuk mencegah *path traversal*). Endpoint streaming menggunakan dukungan HTTP `Range` (`tower-http` `ServeFile` atau handler streaming Range kustom dengan otorisasi) agar seek audio panjang instan dan tidak mengunduh seluruh file terlebih dahulu.
+
+---
+
+## ADR-004: Kepatuhan Konten & Atribusi Lisensi
+
+- **Status:** Ditetapkan sebagai aturan mutlak
+- **Keputusan:** Pita tidak akan pernah mengimplementasikan *scraper* atau pengunduh dari Spotify, YouTube, atau layanan komersial lainnya. Skema tabel `tracks` sejak migrasi pertama mewajibkan kolom `source_type` (`user_upload` | `creative_commons`), `license_name`, `license_url`, dan `attribution_text`.
+
+---
+
+## ADR-005: `DESIGN.md` sebagai Sumber Kebenaran Tunggal Desain
+
+- **Status:** Ditetapkan
+- **Keputusan:** Semua token warna (OKLCH), skala tipografi, jarak, aturan aksesibilitas, dan resolusi perbedaan antara `impeccable` dan `hallmark` merujuk ke `DESIGN.md`.
