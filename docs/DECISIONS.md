@@ -26,12 +26,11 @@
 
 ---
 
-## ADR-002: Kebijakan JavaScript Minimal
+## ADR-002: Kebijakan JavaScript Minimal & Aktivasi Media Session API via `web-sys`
 
-- **Status:** Ditetapkan sebagai aturan proyek
-- **Aturan:** Seluruh logika UI dan kontrol pemutar ditulis dalam Rust (`leptos`, `wasm-bindgen`, `web-sys`). JavaScript hanya diizinkan bila API browser belum tersedia secara ergonomis di `web-sys` atau wajib berada di konteks non-WASM, antara lain kandidat berikut (akan diverifikasi per fase):
-  1. `sw.js` (Service Worker PWA) — berjalan di Worker context terpisah di luar modul WASM utama.
-  2. Helper kecil Media Session (`navigator.mediaSession.setActionHandler` untuk `seekto` jika binding `web-sys` memerlukan penyesuaian detail `MediaSessionActionDetails`) — hanya ditambahkan bila terbukti dibutuhkan saat implementasi Fase 2, dan akan dicatat spesifik di file ini.
+- **Status:** Ditetapkan dan diverifikasi di Fase 2
+- **Aturan:** Seluruh logika UI, pemutar audio (`HtmlAudioElement`), dan **Media Session API** (`MediaSession`, `MediaMetadata`, `MediaPositionState`, `MediaSessionAction`, `MediaSessionActionDetails`, `MediaSessionPlaybackState`) ditulis 100% dalam Rust menggunakan `web-sys` `0.3.108` dengan flag `--cfg=web_sys_unstable_apis` di `.cargo/config.toml` — **nol baris JavaScript kustom tambahan** diperlukan di Fase 2.
+- **Kandidat JavaScript di fase mendatang:** Hanya `sw.js` (Service Worker PWA) pada Fase 5 karena berjalan di Worker context terpisah di luar modul WASM utama.
 
 ---
 

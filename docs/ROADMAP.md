@@ -34,13 +34,13 @@ Seluruh kode akan diorganisasi dalam Cargo workspace dengan batas modul yang jel
 - [x] Implementasi fondasi CSS dari `DESIGN.md` (`tokens.css`, `base.css`, layout shell responsif, routing dasar, navigasi keyboard, empty/loading/error states).
 - [x] Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, build Trunk WASM, uji browser mobile & desktop, `/impeccable audit` & `/impeccable critique` (catatan: verifikasi ulang browser pasca-perbaikan critique terakhir tertunda karena sesi browser terputus).
 
-### Fase 2 — Player Inti & Streaming HTTP Range
-- Endpoint streaming audio di `crates/server` dengan HTTP Range (`206 Partial Content`) untuk seek mulus di file audio besar/panjang.
-- Seeder/dukungan audio sampel berlisensi bebas (CC0 / CC BY) lengkap dengan atribusi untuk pengujian.
-- State global player di `crates/web` (play/pause, next/prev, seek akurat, volume/mute, shuffle, repeat off/all/one, manajemen antrean).
-- Mini player persisten yang tidak pernah menghentikan audio saat berpindah rute.
-- Integrasi Media Session API (judul, artis, album, sampul, handler play/pause/next/prev/seekto dari lock screen & tombol media).
-- Verifikasi penuh + uji browser mobile & desktop + audit/critique UI.
+### Fase 2 — Player Inti & Streaming HTTP Range *(Selesai, menunggu review & merge)*
+- [x] Endpoint streaming audio di `crates/server` dengan HTTP Range (`206 Partial Content`) untuk seek mulus di file audio besar/panjang.
+- [x] Seeder/dukungan audio sampel berlisensi bebas (CC0 1.0 sintetis internal via `PITA_SEED_DEMO=true`) lengkap dengan atribusi untuk pengujian.
+- [x] State global player di `crates/web` (play/pause, next/prev, seek akurat, volume/mute, shuffle, repeat off/all/one, manajemen antrean).
+- [x] Mini player persisten yang tidak pernah menghentikan audio saat berpindah rute.
+- [x] Integrasi Media Session API (judul, artis, album, posisi, handler play/pause/next/prev/seekto dari lock screen & tombol media).
+- [x] Verifikasi penuh + uji browser mobile & desktop + critique UI & perbaikan.
 
 ### Fase 3 — Library, Playlist, & Pencarian
 - Halaman Beranda, Pencarian instan (track, album, artis, playlist), Halaman Album, dan Halaman Artis.

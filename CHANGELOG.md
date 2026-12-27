@@ -4,6 +4,12 @@ Semua perubahan penting pada proyek **Pita** dicatat di dokumen ini. Format meng
 
 ## [Unreleased]
 
+### Fase 2 — Player Inti, HTTP Range Streaming & Media Session API
+- Menambahkan mesin antrean deterministik `QueueState` & `RepeatMode` (`Off`, `All`, `One`) di `crates/shared/src/queue.rs` beserta unit test lengkap.
+- Menambahkan endpoint backend `GET /api/tracks/{id}`, `GET /api/tracks/{id}/stream` (HTTP Range `206 Partial Content` & `416 Range Not Satisfiable`), `POST /api/tracks/{id}/play`, serta seeder opsional `PITA_SEED_DEMO=true` yang menghasilkan 3 file WAV sintetis berlisensi `CC0 1.0`.
+- Mengimplementasikan `PlayerState` persisten berbasis `HtmlAudioElement` lintas rute, kontrol play/pause, prev/next, seek bar, volume/mute, shuffle, repeat, laci `QueueDrawer` dengan atribusi lisensi & fitur Undo kosongkan antrean, pintasan keyboard (`Spasi`, `←`/`→`, `M`, `Esc`), dan integrasi penuh **Media Session API** dalam Rust (`web_sys_unstable_apis`).
+- Memperbaiki temuan critique Fase 2 (P1–P3): perbaikan shortcut `Escape` di dalam drawer + pemulihan fokus, hitbox seek slider `28px` di mobile, feedback `aria-live` saat menambah antrean, kontrol mute & timecode di mobile, kontras tombol aktif, token `--color-backdrop`, state buffering, dan penanganan error pemutaran.
+
 ### Fase 1 — Fondasi Cargo Workspace & Design System
 - Mengunci arah visual **Opsi C (*Arsip Kaset Indie*)** di `DESIGN.md` dan `crates/web/styles/tokens.css` (OKLCH *putty*, *deep navy*, jingga kaset, `Schibsted Grotesk` + `Red Hat Mono`).
 - Membuat Cargo workspace (`crates/shared`, `crates/server`, `crates/web`) dengan batas modul `auth`, `library`, `player`, dan `storage`.
