@@ -1,4 +1,5 @@
 //! Library page covering Playlists, Favorites, and Play History tabs with WAI-ARIA keyboard support.
+use leptos::html;
 use leptos::prelude::*;
 use leptos_router::components::A;
 
@@ -32,6 +33,7 @@ impl LibrarySection {
 #[component]
 pub fn LibraryPage() -> impl IntoView {
     let section = RwSignal::new(LibrarySection::Playlist);
+    let tab_refs: [NodeRef<html::Button>; 3] = [NodeRef::new(), NodeRef::new(), NodeRef::new()];
 
     let on_tab_keydown = move |ev: web_sys::KeyboardEvent| {
         let key = ev.key();
@@ -41,18 +43,18 @@ pub fn LibraryPage() -> impl IntoView {
             .position(|t| *t == current)
             .unwrap_or(0);
         let next = match key.as_str() {
-            "ArrowRight" => Some(LibrarySection::ALL[(idx + 1) % LibrarySection::ALL.len()]),
-            "ArrowLeft" => Some(
-                LibrarySection::ALL
-                    [(idx + LibrarySection::ALL.len() - 1) % LibrarySection::ALL.len()],
-            ),
-            "Home" => Some(LibrarySection::Playlist),
-            "End" => Some(LibrarySection::Riwayat),
+            "ArrowRight" => Some((idx + 1) % LibrarySection::ALL.len()),
+            "ArrowLeft" => Some((idx + LibrarySection::ALL.len() - 1) % LibrarySection::ALL.len()),
+            "Home" => Some(0),
+            "End" => Some(LibrarySection::ALL.len() - 1),
             _ => None,
         };
-        if let Some(target) = next {
+        if let Some(target_idx) = next {
             ev.prevent_default();
-            section.set(target);
+            section.set(LibrarySection::ALL[target_idx]);
+            if let Some(btn) = tab_refs[target_idx].get_untracked() {
+                let _ = btn.focus();
+            }
         }
     };
 
@@ -74,10 +76,12 @@ pub fn LibraryPage() -> impl IntoView {
                 aria-label="Bagian koleksi"
                 on:keydown=on_tab_keydown
             >
-                {LibrarySection::ALL.into_iter().map(|tab| {
+                {LibrarySection::ALL.into_iter().enumerate().map(|(tab_idx, tab)| {
                     let is_selected = move || section.get() == tab;
+                    let node_ref = tab_refs[tab_idx];
                     view! {
                         <button
+                            node_ref=node_ref
                             id=tab.id()
                             type="button"
                             role="tab"

@@ -9,8 +9,31 @@ pita-shared = { path = "../shared" }
 leptos = { version = "0.8.23", features = ["csr"] }
 leptos_router = "0.8.17"
 gloo-net = "0.8.0"
+js-sys = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen = "0.2.130"
-web-sys = { version = "0.3.107", features = ["HtmlInputElement", "KeyboardEvent", "Window"] }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3.107", features = [
+  "Document",
+  "Element",
+  "Event",
+  "EventTarget",
+  "HtmlAudioElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "HtmlMediaElement",
+  "KeyboardEvent",
+  "MediaError",
+  "MediaMetadata",
+  "MediaMetadataInit",
+  "MediaPositionState",
+  "MediaSession",
+  "MediaSessionAction",
+  "MediaSessionActionDetails",
+  "MediaSessionPlaybackState",
+  "Navigator",
+  "SubmitEvent",
+  "Window",
+] }
 console_error_panic_hook = "0.1"

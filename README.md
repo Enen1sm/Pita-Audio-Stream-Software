@@ -2,11 +2,11 @@
 
 **Pita** adalah aplikasi web (PWA) audio streaming berbasis Rust dengan pengalaman inti setara layanan musik modern (pemutaran berkesinambungan dengan mini player, antrean, pencarian, pustaka, playlist, favorit, riwayat putar, unggah audio, dan kontrol Media Session), dibangun di atas identitas visual sendiri serta kepatuhan konten legal (file milik pengguna dan musik berlisensi Creative Commons).
 
-> **Status saat ini:** Fase 1 selesai di branch `feat/phase-1-workspace-design-system` (Cargo workspace, skema SQLite, endpoint health/overview, dan fondasi UI Opsi C *Arsip Kaset Indie*). Menunggu persetujuan untuk merge ke `main` dan masuk ke Fase 2 (Player Inti & HTTP Range Streaming).
+> **Status saat ini:** Fase 2 selesai di branch `feat/phase-2-core-player` (Player inti, HTTP Range streaming `206 Partial Content`, antrean putar, Media Session API, serta seeder demo CC0 1.0 opsional). Menunggu persetujuan untuk merge ke `main` dan masuk ke Fase 3 (Library, Playlist, & Pencarian).
 
 ## Menjalankan Secara Lokal (Pengembangan)
 
-1. Salin `.env.example` menjadi `.env`:
+1. Salin `.env.example` menjadi `.env` (atur `PITA_SEED_DEMO=true` bila ingin mengisi 3 lagu uji sintetis CC0 1.0 saat database kosong):
    ```bash
    cp .env.example .env
    ```

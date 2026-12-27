@@ -10,6 +10,7 @@
   --color-muted: oklch(45% 0.018 235);
   --color-rule: oklch(80% 0.014 220);
   --color-border-control: oklch(60% 0.016 225);
+  --color-backdrop: oklch(18% 0.02 240 / 0.35);
 
   /* Sinyal & Status */
   --color-accent: oklch(51% 0.18 40);

@@ -4,6 +4,7 @@ use leptos_router::path;
 
 use crate::components::mini_player::MiniPlayerDock;
 use crate::components::nav::{MobileBottomNav, TopNavBar};
+use crate::components::queue_drawer::QueueDrawer;
 use crate::pages::auth::AuthPage;
 use crate::pages::detail::{AlbumDetailPage, ArtistDetailPage};
 use crate::pages::home::HomePage;
@@ -41,6 +42,7 @@ pub fn App() -> impl IntoView {
                     </Routes>
                 </main>
                 <MiniPlayerDock />
+                <QueueDrawer />
                 <MobileBottomNav />
             </div>
         </Router>

@@ -1,5 +1,7 @@
 //! Library & catalog module boundary (tracks, albums, artists, playlists, search).
 
+pub mod seeder;
+
 use pita_shared::model::{
     AlbumSummary, ArtistSummary, CatalogOverviewResponse, LicenseAttribution, PlaylistSummary,
     SourceType, TrackSummary,
