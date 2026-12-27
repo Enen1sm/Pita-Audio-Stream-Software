@@ -25,14 +25,14 @@ Seluruh kode akan diorganisasi dalam Cargo workspace dengan batas modul yang jel
 - [x] Periksa ketersediaan dan baca dokumen skill `impeccable` & `hallmark`.
 - [x] Verifikasi versi stabil terbaru pustaka Rust resmi di crates.io / docs.rs.
 - [x] Tulis `PRODUCT.md`, `DESIGN.md` (termasuk 3 arah visual), `README.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `CHANGELOG.md`, `.env.example`, `.gitignore`.
-- [ ] **Persetujuan pengguna:** Pilihan arah visual (Opsi A / B / C), persetujuan stack Rust & versi crate, serta rencana instalasi toolchain Rust lokal.
+- [x] **Persetujuan pengguna:** Pilihan arah visual (**Opsi C**), persetujuan stack Rust & versi crate, serta izin pemasangan toolchain Rust lokal.
 
-### Fase 1 — Fondasi Cargo Workspace & Design System
-- Persiapkan toolchain Rust (`rustup`, `rustc`, `cargo`, target `wasm32-unknown-unknown`, `trunk`).
-- Inisiasi Cargo workspace (`crates/shared`, `crates/server`, `crates/web`).
-- Konfigurasi SQLx + SQLite migrasi awal (skema tabel `users`, `sessions`, `artists`, `albums`, `tracks`, `playlists`, `playlist_tracks`, `favorites`, `play_history`).
-- Implementasi fondasi CSS dari `DESIGN.md` (`tokens.css`, `base.css`, layout shell responsif, routing dasar, navigasi keyboard, empty/loading/error states).
-- Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, build Trunk WASM, uji browser mobile & desktop, `/impeccable audit` & `/impeccable critique`.
+### Fase 1 — Fondasi Cargo Workspace & Design System *(Selesai, menunggu review & merge)*
+- [x] Persiapkan toolchain Rust (`rustup`, `rustc`, `cargo`, target `wasm32-unknown-unknown`, `trunk`).
+- [x] Inisiasi Cargo workspace (`crates/shared`, `crates/server`, `crates/web`).
+- [x] Konfigurasi SQLx + SQLite migrasi awal (skema tabel `users`, `sessions`, `artists`, `albums`, `tracks`, `playlists`, `playlist_tracks`, `favorites`, `play_history`).
+- [x] Implementasi fondasi CSS dari `DESIGN.md` (`tokens.css`, `base.css`, layout shell responsif, routing dasar, navigasi keyboard, empty/loading/error states).
+- [x] Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, build Trunk WASM, uji browser mobile & desktop, `/impeccable audit` & `/impeccable critique` (catatan: verifikasi ulang browser pasca-perbaikan critique terakhir tertunda karena sesi browser terputus).
 
 ### Fase 2 — Player Inti & Streaming HTTP Range
 - Endpoint streaming audio di `crates/server` dengan HTTP Range (`206 Partial Content`) untuk seek mulus di file audio besar/panjang.
