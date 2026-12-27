@@ -11,6 +11,7 @@ pub struct AppConfig {
     pub static_dir: PathBuf,
     pub cors_origin: String,
     pub max_upload_bytes: u64,
+    pub seed_demo: bool,
 }
 
 impl AppConfig {
@@ -34,6 +35,9 @@ impl AppConfig {
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
             .unwrap_or(52_428_800);
+        let seed_demo = env::var("PITA_SEED_DEMO")
+            .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"))
+            .unwrap_or(false);
 
         Self {
             host,
@@ -43,6 +47,7 @@ impl AppConfig {
             static_dir,
             cors_origin,
             max_upload_bytes,
+            seed_demo,
         }
     }
 }

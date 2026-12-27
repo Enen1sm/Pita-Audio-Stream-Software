@@ -22,6 +22,7 @@ async fn health_and_empty_catalog_respond_ok() {
         static_dir: std::path::PathBuf::from("target/nonexistent-dist"),
         cors_origin: "http://127.0.0.1:8080".to_string(),
         max_upload_bytes: 1024,
+        seed_demo: false,
     };
 
     let app = build_router(AppState::new(pool, config));
