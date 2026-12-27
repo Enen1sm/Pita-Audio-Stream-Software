@@ -104,6 +104,19 @@ pub struct HealthResponse {
     pub track_count: i64,
 }
 
+/// Detailed track metadata including canonical stream URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackDetailResponse {
+    pub track: TrackSummary,
+    pub stream_url: String,
+}
+
+/// Payload to record a playback event in play history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordPlayRequest {
+    pub played_ms: i64,
+}
+
 /// Standard JSON error payload returned by backend endpoints.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiErrorResponse {
