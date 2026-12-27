@@ -4,6 +4,13 @@ Semua perubahan penting pada proyek **Pita** dicatat di dokumen ini. Format meng
 
 ## [Unreleased]
 
+### Fase 3 — Library, Playlist CRUD, Pencarian, Favorit & Detail Katalog
+- Menambahkan DTO Fase 3 (`AlbumDetailResponse`, `ArtistDetailResponse`, `SearchResponse`, `PlaylistDetailResponse`, `CreatePlaylistRequest`, `UpdatePlaylistRequest`, `ReorderPlaylistRequest`, `FavoriteStatusResponse`, `LibraryOverviewResponse`, `PlayHistoryEntry`) serta `validate_playlist_title` di `crates/shared`.
+- Mengimplementasikan endpoint backend di `crates/server`: `GET /api/search?q=...`, `GET /api/albums/{id}`, `GET /api/artists/{id}`, `GET /api/library`, CRUD penuh playlist (`POST /api/playlists`, `GET/PATCH/DELETE /api/playlists/{id}`, tambah/hapus/urutkan ulang lagu), toggle favorit (`GET /api/favorites/ids`, `POST/DELETE /api/favorites/{track_id}`), dan `DELETE /api/history`, plus test integrasi `library_and_search.rs`.
+- Mengganti `ServeDir::not_found_service` menjadi `ServeDir::fallback` agar rute SPA langsung (`/album/:id`, `/artis/:id`, `/koleksi`, `/cari`) mengembalikan `HTTP 200 OK`.
+- Membangun `LibraryState`, komponen `TrackList` (putar, favorit, simpan ke playlist, antrean), `PlaylistPickerDrawer` (modal + `Escape` + buat playlist cepat), serta halaman penuh untuk Pencarian (`/cari`), Koleksi (`/koleksi`: Playlist, Lagu Favorit, Riwayat Putar), Album (`/album/:id`), Artis (`/artis/:id`), dan Playlist (`/playlist/:id`).
+- Memperbaiki temuan critique Fase 3: tata letak baris lagu 2-baris di mobile `390px` agar judul lagu tampil utuh, aksesibilitas `PlaylistPickerDrawer` + error lokal tanpa tertukar dengan retry audio, *stale-while-revalidate* untuk mencegah kedipan skeleton saat reorder/favorit, konfirmasi 2-langkah untuk bersihkan riwayat, serta status metadata playlist.
+
 ### Fase 2 — Player Inti, HTTP Range Streaming & Media Session API
 - Menambahkan mesin antrean deterministik `QueueState` & `RepeatMode` (`Off`, `All`, `One`) di `crates/shared/src/queue.rs` beserta unit test lengkap.
 - Menambahkan endpoint backend `GET /api/tracks/{id}`, `GET /api/tracks/{id}/stream` (HTTP Range `206 Partial Content` & `416 Range Not Satisfiable`), `POST /api/tracks/{id}/play`, serta seeder opsional `PITA_SEED_DEMO=true` yang menghasilkan 3 file WAV sintetis berlisensi `CC0 1.0`.
