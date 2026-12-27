@@ -7,6 +7,8 @@ use crate::model::{LicenseAttribution, SourceType};
 pub enum ValidationError {
     #[error("Judul lagu tidak boleh kosong atau melebihi 200 karakter")]
     InvalidTrackTitle,
+    #[error("Judul playlist tidak boleh kosong atau melebihi 120 karakter")]
+    InvalidPlaylistTitle,
     #[error("Nama lisensi wajib diisi")]
     MissingLicenseName,
     #[error("Teks atribusi sumber/lisensi wajib diisi")]
@@ -20,6 +22,15 @@ pub fn validate_track_title(title: &str) -> Result<String, ValidationError> {
     let trimmed = title.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 200 {
         return Err(ValidationError::InvalidTrackTitle);
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Validates a playlist title before persistence or submission.
+pub fn validate_playlist_title(title: &str) -> Result<String, ValidationError> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 120 {
+        return Err(ValidationError::InvalidPlaylistTitle);
     }
     Ok(trimmed.to_string())
 }

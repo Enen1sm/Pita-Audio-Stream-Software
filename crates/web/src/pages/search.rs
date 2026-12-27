@@ -1,22 +1,71 @@
-//! Search page with live query synchronization from topbar search.
+//! Search page backed by `GET /api/search?q=...` across tracks, albums, artists, and playlists.
+use gloo_net::http::Request;
 use leptos::prelude::*;
-use leptos_router::hooks::use_query_map;
+use leptos_router::components::A;
+use leptos_router::hooks::{use_navigate, use_query_map};
+use pita_shared::model::SearchResponse;
+use pita_shared::validation::encode_query_component;
 
-use crate::components::icons::SearchIcon;
+use crate::components::icons::{SearchIcon, TapeSpoolIcon};
+use crate::components::track_list::TrackList;
+
+async fn fetch_search(query: String) -> Result<SearchResponse, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(SearchResponse {
+            query: String::new(),
+            tracks: Vec::new(),
+            albums: Vec::new(),
+            artists: Vec::new(),
+            playlists: Vec::new(),
+        });
+    }
+    let encoded = encode_query_component(trimmed);
+    let resp = Request::get(&format!("/api/search?q={encoded}"))
+        .send()
+        .await
+        .map_err(|_| "Gagal menghubungi layanan pencarian katalog.".to_string())?;
+    if !resp.ok() {
+        return Err("Layanan pencarian sedang tidak tersedia.".to_string());
+    }
+    resp.json::<SearchResponse>()
+        .await
+        .map_err(|_| "Hasil pencarian tidak dapat dibaca.".to_string())
+}
 
 #[component]
 pub fn SearchPage() -> impl IntoView {
     let query_map = use_query_map();
+    let navigate = use_navigate();
     let keyword = RwSignal::new(String::new());
+    let active_query = RwSignal::new(String::new());
 
     Effect::new(move || {
         let q = query_map.get().get("q").unwrap_or_default();
-        keyword.set(q);
+        keyword.set(q.clone());
+        active_query.set(q);
     });
 
+    let search_res = LocalResource::new(move || fetch_search(active_query.get()));
+
+    let nav_for_clear = navigate.clone();
     let on_submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
+        let raw = keyword.get_untracked();
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            navigate("/cari", Default::default());
+        } else {
+            let encoded = encode_query_component(trimmed);
+            navigate(&format!("/cari?q={encoded}"), Default::default());
+        }
     };
+
+    let clear_search = Callback::new(move |_| {
+        keyword.set(String::new());
+        active_query.set(String::new());
+        nav_for_clear("/cari", Default::default());
+    });
 
     view! {
         <section aria-labelledby="search-title">
@@ -24,7 +73,7 @@ pub fn SearchPage() -> impl IntoView {
                 <div>
                     <h1 id="search-title" class="page-title">"Pencarian Katalog"</h1>
                     <p class="page-subtitle">
-                        "Temukan lagu, album, artis, dan playlist berdasarkan judul atau atribusi lisensi."
+                        "Temukan lagu, album, artis, dan playlist berdasarkan judul atau lisensi."
                     </p>
                 </div>
             </div>
@@ -32,25 +81,31 @@ pub fn SearchPage() -> impl IntoView {
             <form class="form-stack" role="search" on:submit=on_submit>
                 <div class="field-group">
                     <label class="field-label" for="catalog-search-input">"Kata kunci"</label>
-                    <div class="search-input-wrap">
-                        <SearchIcon class="search-input-icon" />
-                        <input
-                            id="catalog-search-input"
-                            class="text-input text-input--with-icon"
-                            type="search"
-                            placeholder="Ketik judul lagu, nama artis, atau CC BY…"
-                            prop:value=move || keyword.get()
-                            on:input=move |ev| keyword.set(event_target_value(&ev))
-                        />
+                    <div class="inline-action-row">
+                        <div class="search-input-wrap search-input-wrap--grow">
+                            <SearchIcon class="search-input-icon" />
+                            <input
+                                id="catalog-search-input"
+                                class="text-input text-input--with-icon"
+                                type="search"
+                                placeholder="Ketik judul lagu, nama artis, album, atau CC0…"
+                                prop:value=move || keyword.get()
+                                on:input=move |ev| {
+                                    let val = event_target_value(&ev);
+                                    keyword.set(val.clone());
+                                    active_query.set(val);
+                                }
+                            />
+                        </div>
+                        <button type="submit" class="btn btn--primary">"Cari"</button>
                     </div>
-                    <p class="field-hint">"Pencarian langsung ke seluruh katalog sedang disiapkan."</p>
                 </div>
                 {move || (!keyword.get().is_empty()).then(|| view! {
                     <div class="state-panel__actions">
                         <button
                             type="button"
-                            class="btn btn--secondary"
-                            on:click=move |_| keyword.set(String::new())
+                            class="btn btn--secondary btn--sm"
+                            on:click=move |_| clear_search.run(())
                         >
                             "Bersihkan kata kunci"
                         </button>
@@ -59,21 +114,132 @@ pub fn SearchPage() -> impl IntoView {
             </form>
 
             <div class="section-block">
-                <div class="state-panel">
-                    <h2 class="state-panel__title">
-                        {move || {
-                            let q = keyword.get();
-                            if q.trim().is_empty() {
-                                "Masukkan kata kunci untuk mencari".to_string()
+                {move || {
+                    let q = active_query.get();
+                    if q.trim().is_empty() {
+                        return view! {
+                            <div class="state-panel">
+                                <h2 class="state-panel__title">"Masukkan kata kunci untuk mencari"</h2>
+                                <p class="state-panel__desc">
+                                    "Cari berdasarkan judul lagu, nama artis, judul album, playlist, atau nama lisensi seperti CC0."
+                                </p>
+                            </div>
+                        }.into_any();
+                    }
+
+                    match search_res.get() {
+                        None => view! {
+                            <div class="skeleton-stack" aria-busy="true" aria-label="Mencari katalog">
+                                <div class="skeleton-row"></div>
+                                <div class="skeleton-row"></div>
+                            </div>
+                        }.into_any(),
+                        Some(Err(err)) => view! {
+                            <div class="state-panel" role="alert">
+                                <h2 class="state-panel__title">"Pencarian gagal"</h2>
+                                <p class="state-panel__desc">{err}</p>
+                            </div>
+                        }.into_any(),
+                        Some(Ok(data)) => {
+                            let no_results = data.tracks.is_empty()
+                                && data.albums.is_empty()
+                                && data.artists.is_empty()
+                                && data.playlists.is_empty();
+
+                            if no_results {
+                                view! {
+                                    <div class="state-panel">
+                                        <h2 class="state-panel__title">{format!("Tidak ada hasil untuk \"{}\"", data.query)}</h2>
+                                        <p class="state-panel__desc">
+                                            "Coba kata kunci lain atau periksa ejaan judul lagu dan artis."
+                                        </p>
+                                    </div>
+                                }.into_any()
                             } else {
-                                format!("Pencarian untuk \"{}\" belum terhubung", q.trim())
+                                let tracks = data.tracks.clone();
+                                let albums = data.albums.clone();
+                                let artists = data.artists.clone();
+                                let playlists = data.playlists.clone();
+                                let total = tracks.len() + albums.len() + artists.len() + playlists.len();
+
+                                view! {
+                                    <div>
+                                        <p class="search-summary tabular-nums" role="status">
+                                            {format!("Ditemukan {total} hasil untuk \"{}\"", data.query)}
+                                        </p>
+
+                                        {(!tracks.is_empty()).then(|| view! {
+                                            <div class="section-block">
+                                                <h2 class="section-heading">"Lagu"</h2>
+                                                <TrackList tracks=tracks />
+                                            </div>
+                                        })}
+
+                                        {(!albums.is_empty()).then(|| view! {
+                                            <div class="section-block">
+                                                <h2 class="section-heading">"Album"</h2>
+                                                <div class="sleeve-grid">
+                                                    {albums.into_iter().map(|album| {
+                                                        let href = format!("/album/{}", album.id);
+                                                        view! {
+                                                            <A href=href attr:class="sleeve-item">
+                                                                <div class="sleeve-art"><TapeSpoolIcon /></div>
+                                                                <div class="sleeve-body">
+                                                                    <span class="sleeve-title">{album.title}</span>
+                                                                    <span class="sleeve-meta">{album.artist_name}</span>
+                                                                </div>
+                                                            </A>
+                                                        }
+                                                    }).collect_view()}
+                                                </div>
+                                            </div>
+                                        })}
+
+                                        {(!artists.is_empty()).then(|| view! {
+                                            <div class="section-block">
+                                                <h2 class="section-heading">"Artis"</h2>
+                                                <div class="sleeve-grid">
+                                                    {artists.into_iter().map(|artist| {
+                                                        let href = format!("/artis/{}", artist.id);
+                                                        view! {
+                                                            <A href=href attr:class="sleeve-item">
+                                                                <div class="sleeve-art"><TapeSpoolIcon /></div>
+                                                                <div class="sleeve-body">
+                                                                    <span class="sleeve-title">{artist.name}</span>
+                                                                    <span class="sleeve-meta tabular-nums">{format!("{} lagu", artist.track_count)}</span>
+                                                                </div>
+                                                            </A>
+                                                        }
+                                                    }).collect_view()}
+                                                </div>
+                                            </div>
+                                        })}
+
+                                        {(!playlists.is_empty()).then(|| view! {
+                                            <div class="section-block">
+                                                <h2 class="section-heading">"Playlist"</h2>
+                                                <div class="sleeve-grid">
+                                                    {playlists.into_iter().map(|pl| {
+                                                        let href = format!("/playlist/{}", pl.id);
+                                                        view! {
+                                                            <A href=href attr:class="sleeve-item">
+                                                                <div class="sleeve-art"><TapeSpoolIcon /></div>
+                                                                <div class="sleeve-body">
+                                                                    <span class="sleeve-title">{pl.title}</span>
+                                                                    <span class="sleeve-meta tabular-nums">{format!("{} lagu", pl.track_count)}</span>
+                                                                </div>
+                                                            </A>
+                                                        }
+                                                    }).collect_view()}
+                                                </div>
+                                            </div>
+                                        })}
+                                    </div>
+                                }.into_any()
                             }
-                        }}
-                    </h2>
-                    <p class="state-panel__desc">
-                        "Daftar hasil lagu, album, artis, dan playlist berdasarkan kata kunci akan ditampilkan di sini segera setelah mesin pencarian katalog dibuka."
-                    </p>
-                </div>
+                        }
+                    }
+                }}
             </div>
         </section>
     }

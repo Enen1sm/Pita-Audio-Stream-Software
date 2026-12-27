@@ -199,3 +199,44 @@ pub fn TrashIcon() -> impl IntoView {
         </svg>
     }
 }
+
+#[component]
+pub fn HeartIcon(#[prop(default = false)] filled: bool) -> impl IntoView {
+    let fill = if filled { "currentColor" } else { "none" };
+    view! {
+        <svg viewBox="0 0 24 24" width="16" height="16" fill=fill stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20.5s-7.5-4.7-9.2-9.2A5.3 5.3 0 0 1 12 6.2a5.3 5.3 0 0 1 9.2 5.1c-1.7 4.5-9.2 9.2-9.2 9.2Z" />
+        </svg>
+    }
+}
+
+#[component]
+pub fn FolderPlusIcon() -> impl IntoView {
+    view! {
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h6l2 2h10v11H3V6Z" />
+            <path d="M12 11v6" />
+            <path d="M9 14h6" />
+        </svg>
+    }
+}
+
+#[component]
+pub fn ArrowUpIcon() -> impl IntoView {
+    view! {
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5" />
+            <path d="m6 11 6-6 6 6" />
+        </svg>
+    }
+}
+
+#[component]
+pub fn ArrowDownIcon() -> impl IntoView {
+    view! {
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="m6 13 6 6 6-6" />
+        </svg>
+    }
+}

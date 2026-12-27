@@ -42,12 +42,12 @@ Seluruh kode akan diorganisasi dalam Cargo workspace dengan batas modul yang jel
 - [x] Integrasi Media Session API (judul, artis, album, posisi, handler play/pause/next/prev/seekto dari lock screen & tombol media).
 - [x] Verifikasi penuh + uji browser mobile & desktop + critique UI & perbaikan.
 
-### Fase 3 — Library, Playlist, & Pencarian
-- Halaman Beranda, Pencarian instan (track, album, artis, playlist), Halaman Album, dan Halaman Artis.
-- CRUD Playlist (buat, ubah nama/deskripsi, tambah/hapus/urutkan lagu).
-- Lagu Favorit dan Riwayat Putar (mencatat pemutaran nyata setelah durasi ambang tertentu).
-- Halaman/panel detail atribusi lisensi CC setiap lagu.
-- Verifikasi penuh + uji browser mobile & desktop + audit/critique UI.
+### Fase 3 — Library, Playlist, & Pencarian *(Selesai, menunggu review & merge)*
+- [x] Halaman Beranda, Pencarian instan (track, album, artis, playlist), Halaman Album, Halaman Artis, dan Halaman Playlist.
+- [x] CRUD Playlist (buat, ubah nama/deskripsi/visibilitas, tambah/hapus/urutkan lagu).
+- [x] Lagu Favorit dan Riwayat Putar (mencatat pemutaran nyata setelah > 2 detik + bersihkan riwayat).
+- [x] Tampilan atribusi lisensi CC setiap lagu pada daftar lagu dan antrean pemutar.
+- [x] Verifikasi penuh + uji browser mobile & desktop + critique UI & perbaikan.
 
 ### Fase 4 — Autentikasi & Unggah Audio
 - Registrasi & Login pengguna (Argon2 + sesi cookie `HttpOnly` di SQLite).

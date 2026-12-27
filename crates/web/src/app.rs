@@ -4,18 +4,21 @@ use leptos_router::path;
 
 use crate::components::mini_player::MiniPlayerDock;
 use crate::components::nav::{MobileBottomNav, TopNavBar};
+use crate::components::playlist_picker::PlaylistPickerDrawer;
 use crate::components::queue_drawer::QueueDrawer;
 use crate::pages::auth::AuthPage;
-use crate::pages::detail::{AlbumDetailPage, ArtistDetailPage};
+use crate::pages::detail::{AlbumDetailPage, ArtistDetailPage, PlaylistDetailPage};
 use crate::pages::home::HomePage;
 use crate::pages::library::LibraryPage;
 use crate::pages::search::SearchPage;
 use crate::pages::upload::UploadPage;
+use crate::state::library::LibraryState;
 use crate::state::player::PlayerState;
 
 #[component]
 pub fn App() -> impl IntoView {
     provide_context(PlayerState::new());
+    provide_context(LibraryState::new());
 
     view! {
         <Router>
@@ -37,12 +40,14 @@ pub fn App() -> impl IntoView {
                         <Route path=path!("/koleksi") view=LibraryPage />
                         <Route path=path!("/album/:id") view=AlbumDetailPage />
                         <Route path=path!("/artis/:id") view=ArtistDetailPage />
+                        <Route path=path!("/playlist/:id") view=PlaylistDetailPage />
                         <Route path=path!("/unggah") view=UploadPage />
                         <Route path=path!("/masuk") view=AuthPage />
                     </Routes>
                 </main>
                 <MiniPlayerDock />
                 <QueueDrawer />
+                <PlaylistPickerDrawer />
                 <MobileBottomNav />
             </div>
         </Router>

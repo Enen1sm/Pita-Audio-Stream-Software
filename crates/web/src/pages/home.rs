@@ -1,12 +1,12 @@
-//! Home page displaying catalog status, WAI-ARIA tabs, catalog overview, and real loading/empty/error states.
+//! Home page displaying catalog status, WAI-ARIA tabs, albums, artists, tracks, and public playlists.
 use gloo_net::http::Request;
 use leptos::html;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use pita_shared::model::{CatalogOverviewResponse, HealthResponse};
-use pita_shared::validation::format_duration_mmss;
 
-use crate::components::icons::{PauseIcon, PlayIcon, PlusIcon, TapeSpoolIcon};
+use crate::components::icons::{PlayIcon, TapeSpoolIcon};
+use crate::components::track_list::TrackList;
 use crate::state::player::PlayerState;
 
 async fn fetch_health() -> Result<HealthResponse, String> {
@@ -40,17 +40,25 @@ enum HomeTab {
     Semua,
     Lagu,
     Album,
+    Artis,
     Playlist,
 }
 
 impl HomeTab {
-    const ALL: [Self; 4] = [Self::Semua, Self::Lagu, Self::Album, Self::Playlist];
+    const ALL: [Self; 5] = [
+        Self::Semua,
+        Self::Lagu,
+        Self::Album,
+        Self::Artis,
+        Self::Playlist,
+    ];
 
     fn id(self) -> &'static str {
         match self {
             Self::Semua => "home-tab-semua",
             Self::Lagu => "home-tab-terbaru",
             Self::Album => "home-tab-album",
+            Self::Artis => "home-tab-artis",
             Self::Playlist => "home-tab-playlist",
         }
     }
@@ -60,6 +68,7 @@ impl HomeTab {
             Self::Semua => "Semua",
             Self::Lagu => "Terbaru",
             Self::Album => "Album",
+            Self::Artis => "Artis",
             Self::Playlist => "Playlist",
         }
     }
@@ -80,7 +89,8 @@ pub fn HomePage() -> impl IntoView {
         fetch_overview()
     });
 
-    let tab_refs: [NodeRef<html::Button>; 4] = [
+    let tab_refs: [NodeRef<html::Button>; 5] = [
+        NodeRef::new(),
         NodeRef::new(),
         NodeRef::new(),
         NodeRef::new(),
@@ -202,9 +212,10 @@ pub fn HomePage() -> impl IntoView {
                         let tab = active_tab.get();
                         let show_albums = matches!(tab, HomeTab::Semua | HomeTab::Album) && !data.albums.is_empty();
                         let show_tracks = matches!(tab, HomeTab::Semua | HomeTab::Lagu) && !data.tracks.is_empty();
+                        let show_artists = matches!(tab, HomeTab::Semua | HomeTab::Artis) && !data.artists.is_empty();
                         let show_playlists = matches!(tab, HomeTab::Semua | HomeTab::Playlist) && !data.playlists.is_empty();
 
-                        if !show_albums && !show_tracks && !show_playlists {
+                        if !show_albums && !show_tracks && !show_artists && !show_playlists {
                             let (heading, desc) = match tab {
                                 HomeTab::Semua => (
                                     "Rak arsip masih kosong",
@@ -218,9 +229,13 @@ pub fn HomePage() -> impl IntoView {
                                     "Belum ada rilisan album",
                                     "Album akan muncul otomatis setelah trek dengan metadata album tersedia di arsip.",
                                 ),
+                                HomeTab::Artis => (
+                                    "Belum ada profil artis",
+                                    "Artis akan tampil setelah rekaman atau album tersimpan di arsip.",
+                                ),
                                 HomeTab::Playlist => (
                                     "Belum ada playlist publik",
-                                    "Buat playlist di halaman Koleksi untuk menyusun daftar putar pilihan Anda.",
+                                    "Buat playlist di halaman Koleksi dan tandai sebagai publik agar tampil di beranda.",
                                 ),
                             };
                             view! {
@@ -236,6 +251,7 @@ pub fn HomePage() -> impl IntoView {
                         } else {
                             let albums = data.albums.clone();
                             let tracks = data.tracks.clone();
+                            let artists = data.artists.clone();
                             let playlists = data.playlists.clone();
 
                             view! {
@@ -263,104 +279,45 @@ pub fn HomePage() -> impl IntoView {
                                     })}
 
                                     {show_tracks.then(|| {
-                                        let all_tracks_for_play_all = tracks.clone();
-                                        let all_tracks_for_rows = tracks.clone();
+                                        let all_tracks = tracks.clone();
                                         view! {
-                                        <div class="section-block">
-                                            <div class="section-head-row">
-                                                <h2 class="section-heading">"Daftar Lagu"</h2>
-                                                <button
-                                                    type="button"
-                                                    class="btn btn--secondary btn--sm"
-                                                    on:click=move |_| player.play_queue(all_tracks_for_play_all.clone(), 0)
-                                                >
-                                                    <PlayIcon />
-                                                    <span>"Putar Semua"</span>
-                                                </button>
+                                            <div class="section-block">
+                                                <div class="section-head-row">
+                                                    <h2 class="section-heading">"Daftar Lagu"</h2>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn--secondary btn--sm"
+                                                        on:click=move |_| player.play_queue(all_tracks.clone(), 0)
+                                                    >
+                                                        <PlayIcon />
+                                                        <span>"Putar Semua"</span>
+                                                    </button>
+                                                </div>
+                                                <TrackList tracks=tracks />
                                             </div>
-                                            <ol class="track-table">
-                                                {tracks.into_iter().enumerate().map(|(idx, track)| {
-                                                    let dur = format_duration_mmss(track.duration_ms);
-                                                    let track_id = track.id.clone();
-                                                    let title_for_play = track.title.clone();
-                                                    let title_for_label = track.title.clone();
-                                                    let queue_snapshot = all_tracks_for_rows.clone();
-                                                    let queue_snapshot_title = all_tracks_for_rows.clone();
-                                                    let track_for_enqueue = track.clone();
-                                                    let queue_label = format!("Tambah {} ke antrean", track.title);
-                                                    let is_this_track = Memo::new(move |_| {
-                                                        player
-                                                            .current_track
-                                                            .get()
-                                                            .is_some_and(|t| t.id == track_id)
-                                                    });
+                                        }
+                                    })}
 
+                                    {show_artists.then(|| view! {
+                                        <div class="section-block">
+                                            <h2 class="section-heading">"Artis & Pencipta"</h2>
+                                            <div class="sleeve-grid">
+                                                {artists.into_iter().map(|artist| {
+                                                    let href = format!("/artis/{}", artist.id);
                                                     view! {
-                                                        <li class=move || if is_this_track.get() { "track-row track-row--active" } else { "track-row" }>
-                                                            <button
-                                                                type="button"
-                                                                class="track-play-btn"
-                                                                aria-pressed=move || if is_this_track.get() && player.is_playing.get() { "true" } else { "false" }
-                                                                aria-label=move || {
-                                                                    if is_this_track.get() && player.is_playing.get() {
-                                                                        format!("Jeda {title_for_label}")
-                                                                    } else {
-                                                                        format!("Putar {title_for_label}")
-                                                                    }
-                                                                }
-                                                                on:click=move |_| {
-                                                                    if is_this_track.get_untracked() {
-                                                                        player.toggle_play();
-                                                                    } else {
-                                                                        player.play_queue(queue_snapshot.clone(), idx);
-                                                                    }
-                                                                }
-                                                            >
-                                                                {move || if is_this_track.get() && player.is_playing.get() {
-                                                                    view! { <PauseIcon /> }.into_any()
-                                                                } else {
-                                                                    view! { <PlayIcon /> }.into_any()
-                                                                }}
-                                                            </button>
-                                                            <div class="track-main">
-                                                                <button
-                                                                    type="button"
-                                                                    class="track-title-btn"
-                                                                    on:click=move |_| {
-                                                                        if is_this_track.get_untracked() {
-                                                                            player.toggle_play();
-                                                                        } else {
-                                                                            player.play_queue(queue_snapshot_title.clone(), idx);
-                                                                        }
-                                                                    }
-                                                                >
-                                                                    {title_for_play}
-                                                                </button>
-                                                                <div class="track-sub-row">
-                                                                    <span class="track-sub">{track.artist_name}</span>
-                                                                    <span class="license-pill" title=track.license.attribution_text.clone()>
-                                                                        {track.license.license_name}
-                                                                    </span>
-                                                                </div>
+                                                        <A href=href attr:class="sleeve-item">
+                                                            <div class="sleeve-art">
+                                                                <TapeSpoolIcon />
                                                             </div>
-                                                            <div class="track-actions">
-                                                                <button
-                                                                    type="button"
-                                                                    class="btn btn--ghost btn--icon"
-                                                                    aria-label=queue_label
-                                                                    title="Tambah ke antrean"
-                                                                    on:click=move |_| player.enqueue(track_for_enqueue.clone())
-                                                                >
-                                                                    <PlusIcon />
-                                                                </button>
-                                                                <span class="tabular-nums track-sub">{dur}</span>
+                                                            <div class="sleeve-body">
+                                                                <span class="sleeve-title">{artist.name}</span>
+                                                                <span class="sleeve-meta tabular-nums">{format!("{} lagu", artist.track_count)}</span>
                                                             </div>
-                                                        </li>
+                                                        </A>
                                                     }
                                                 }).collect_view()}
-                                            </ol>
+                                            </div>
                                         </div>
-                                        }
                                     })}
 
                                     {show_playlists.then(|| view! {
@@ -368,8 +325,9 @@ pub fn HomePage() -> impl IntoView {
                                             <h2 class="section-heading">"Playlist Publik"</h2>
                                             <div class="sleeve-grid">
                                                 {playlists.into_iter().map(|pl| {
+                                                    let href = format!("/playlist/{}", pl.id);
                                                     view! {
-                                                        <A href="/koleksi" attr:class="sleeve-item">
+                                                        <A href=href attr:class="sleeve-item">
                                                             <div class="sleeve-art">
                                                                 <TapeSpoolIcon />
                                                             </div>

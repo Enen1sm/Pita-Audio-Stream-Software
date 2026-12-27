@@ -75,7 +75,110 @@ pub struct PlaylistSummary {
     pub id: String,
     pub title: String,
     pub description: Option<String>,
+    pub is_public: bool,
     pub track_count: i64,
+}
+
+/// Detailed artist profile returned by `GET /api/artists/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtistDetail {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub bio: Option<String>,
+    pub track_count: i64,
+}
+
+/// Response returned by `GET /api/albums/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumDetailResponse {
+    pub album: AlbumSummary,
+    pub tracks: Vec<TrackSummary>,
+}
+
+/// Response returned by `GET /api/artists/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtistDetailResponse {
+    pub artist: ArtistDetail,
+    pub albums: Vec<AlbumSummary>,
+    pub tracks: Vec<TrackSummary>,
+}
+
+/// Response returned by `GET /api/search?q=...`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchResponse {
+    pub query: String,
+    pub tracks: Vec<TrackSummary>,
+    pub albums: Vec<AlbumSummary>,
+    pub artists: Vec<ArtistSummary>,
+    pub playlists: Vec<PlaylistSummary>,
+}
+
+/// Ordered entry inside a playlist detail response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaylistTrackEntry {
+    pub position: i64,
+    pub track: TrackSummary,
+}
+
+/// Response returned by `GET /api/playlists/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaylistDetailResponse {
+    pub playlist: PlaylistSummary,
+    pub tracks: Vec<PlaylistTrackEntry>,
+}
+
+/// Payload for `POST /api/playlists`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreatePlaylistRequest {
+    pub title: String,
+    pub description: Option<String>,
+    pub is_public: bool,
+}
+
+/// Payload for `PATCH /api/playlists/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdatePlaylistRequest {
+    pub title: String,
+    pub description: Option<String>,
+    pub is_public: bool,
+}
+
+/// Payload for `POST /api/playlists/{id}/tracks`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddPlaylistTrackRequest {
+    pub track_id: String,
+}
+
+/// Payload for `PUT /api/playlists/{id}/tracks/reorder` using 1-based current positions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReorderPlaylistRequest {
+    pub from_position: i64,
+    pub to_position: i64,
+}
+
+/// Response returned when toggling or setting a track favorite.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FavoriteStatusResponse {
+    pub track_id: String,
+    pub is_favorite: bool,
+}
+
+/// Single entry in the listener's play history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayHistoryEntry {
+    pub id: String,
+    pub track: TrackSummary,
+    pub played_ms: i64,
+    pub played_at: String,
+}
+
+/// Consolidated library payload returned by `GET /api/library`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryOverviewResponse {
+    pub playlists: Vec<PlaylistSummary>,
+    pub favorites: Vec<TrackSummary>,
+    pub history: Vec<PlayHistoryEntry>,
 }
 
 /// Public profile for an authenticated listener/uploader.
