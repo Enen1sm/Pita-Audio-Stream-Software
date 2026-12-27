@@ -1,0 +1,22 @@
+[package]
+name = "pita-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pita-shared = { path = "../shared" }
+axum = { version = "0.8.9", features = ["multipart"] }
+tokio = { version = "1.55.0", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["cors", "fs", "trace", "limit"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "migrate"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
