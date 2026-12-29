@@ -9,14 +9,28 @@ use wasm_bindgen_futures::spawn_local;
 
 use crate::components::icons::{PlayIcon, PlusIcon, TapeSpoolIcon, TrashIcon};
 use crate::components::track_list::TrackList;
+use crate::state::auth::AuthState;
 use crate::state::library::LibraryState;
 use crate::state::player::PlayerState;
+
+fn format_played_at_display(iso: &str) -> String {
+    if let Some((date, time_raw)) = iso.split_once('T') {
+        let hhmm: String = time_raw.chars().take(5).collect();
+        if hhmm.len() == 5 {
+            return format!("{date} {hhmm} UTC");
+        }
+    }
+    iso.to_string()
+}
 
 async fn fetch_library() -> Result<LibraryOverviewResponse, String> {
     let resp = Request::get("/api/library")
         .send()
         .await
         .map_err(|_| "Gagal terhubung ke server untuk memuat koleksi.".to_string())?;
+    if resp.status() == 401 {
+        return Err("UNAUTHORIZED".to_string());
+    }
     if !resp.ok() {
         return Err("Koleksi sedang tidak dapat diakses.".to_string());
     }
@@ -54,6 +68,7 @@ impl LibrarySection {
 
 #[component]
 pub fn LibraryPage() -> impl IntoView {
+    let auth = expect_context::<AuthState>();
     let player = expect_context::<PlayerState>();
     let library = expect_context::<LibraryState>();
 
@@ -73,7 +88,14 @@ pub fn LibraryPage() -> impl IntoView {
     let library_res = LocalResource::new(move || {
         let _ = reload_tick.get();
         let _ = library.version_tick.get();
-        fetch_library()
+        let _ = auth.auth_tick.get();
+        let has_user = auth.user.get().is_some();
+        async move {
+            if !has_user {
+                return Err("UNAUTHORIZED".to_string());
+            }
+            fetch_library().await
+        }
     });
 
     Effect::new(move || {
@@ -198,18 +220,22 @@ pub fn LibraryPage() -> impl IntoView {
                     </p>
                 </div>
                 <div class="state-panel__actions">
-                    <button
-                        type="button"
-                        class="btn btn--primary"
-                        on:click=move |_| {
-                            section.set(LibrarySection::Playlist);
-                            show_create_form.update(|v| *v = !*v);
-                        }
-                    >
-                        <PlusIcon />
-                        <span>{move || if show_create_form.get() { "Tutup Form" } else { "Playlist Baru" }}</span>
-                    </button>
-                    <A href="/masuk" attr:class="btn btn--secondary">"Akun"</A>
+                    {move || auth.user.get().map(|_| view! {
+                        <button
+                            type="button"
+                            class="btn btn--primary"
+                            on:click=move |_| {
+                                section.set(LibrarySection::Playlist);
+                                show_create_form.update(|v| *v = !*v);
+                            }
+                        >
+                            <PlusIcon />
+                            <span>{move || if show_create_form.get() { "Tutup Form" } else { "Playlist Baru" }}</span>
+                        </button>
+                    })}
+                    <A href="/masuk" attr:class="btn btn--secondary">
+                        {move || if auth.user.get().is_some() { "Akun" } else { "Masuk" }}
+                    </A>
                 </div>
             </div>
 
@@ -297,11 +323,43 @@ pub fn LibraryPage() -> impl IntoView {
                 role="tabpanel"
                 aria-labelledby=move || section.get().id()
             >
-                {move || match cached_library.get() {
+                {move || {
+                    if !auth.loaded.get() {
+                        return view! {
+                            <div class="skeleton-stack" aria-busy="true" aria-label="Memeriksa sesi koleksi">
+                                <div class="skeleton-row"></div>
+                                <div class="skeleton-row"></div>
+                            </div>
+                        }.into_any();
+                    }
+
+                    if auth.user.get().is_none() {
+                        return view! {
+                            <div class="state-panel">
+                                <h2 class="state-panel__title">"Masuk untuk membuka koleksi pribadi"</h2>
+                                <p class="state-panel__desc">
+                                    "Playlist, lagu favorit, dan riwayat putar disimpan khusus per akun agar terpisah dari pendengar lain."
+                                </p>
+                                <div class="state-panel__actions">
+                                    <A href="/masuk" attr:class="btn btn--primary">"Masuk atau Daftar Akun"</A>
+                                    <A href="/" attr:class="btn btn--secondary">"Jelajahi Katalog"</A>
+                                </div>
+                            </div>
+                        }.into_any();
+                    }
+
+                    match cached_library.get() {
                     None => view! {
                         <div class="skeleton-stack" aria-busy="true" aria-label="Memuat koleksi">
                             <div class="skeleton-row"></div>
                             <div class="skeleton-row"></div>
+                        </div>
+                    }.into_any(),
+                    Some(Err(err)) if err == "UNAUTHORIZED" => view! {
+                        <div class="state-panel">
+                            <h2 class="state-panel__title">"Sesi masuk berakhir"</h2>
+                            <p class="state-panel__desc">"Silakan masuk kembali untuk mengakses playlist dan lagu favorit Anda."</p>
+                            <A href="/masuk" attr:class="btn btn--primary">"Masuk ke Akun"</A>
                         </div>
                     }.into_any(),
                     Some(Err(err)) => view! {
@@ -507,7 +565,7 @@ pub fn LibraryPage() -> impl IntoView {
                                                             <div class="track-sub-row">
                                                                 <A href=artist_href attr:class="track-sub track-link">{track.artist_name}</A>
                                                                 <span class="status-sep" aria-hidden="true">"|"</span>
-                                                                <span class="track-sub tabular-nums">{entry.played_at}</span>
+                                                                <span class="track-sub tabular-nums">{format_played_at_display(&entry.played_at)}</span>
                                                             </div>
                                                         </div>
                                                         <span class="tabular-nums track-sub">{dur}</span>
@@ -520,7 +578,7 @@ pub fn LibraryPage() -> impl IntoView {
                             }
                         }
                     },
-                }}
+                }}}
             </div>
         </section>
     }

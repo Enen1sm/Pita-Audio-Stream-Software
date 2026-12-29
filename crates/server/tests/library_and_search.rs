@@ -32,8 +32,36 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
         cors_origin: "http://127.0.0.1:8080".to_string(),
         max_upload_bytes: 1024,
         seed_demo: true,
+        cookie_secure: false,
     };
     let app = build_router(AppState::new(pool, config));
+
+    // Register test listener and extract session cookie
+    let reg_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/auth/register")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"username":"penguji_lib","email":"lib@pita.local","display_name":"Penguji Library","password":"katasandiku1"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reg_res.status(), StatusCode::CREATED);
+    let session_cookie = reg_res
+        .headers()
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
 
     // Search tracks, albums, artists
     let search_res = app
@@ -92,6 +120,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
             Request::builder()
                 .method("POST")
                 .uri("/api/playlists")
+                .header(header::COOKIE, &session_cookie)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     r#"{"title":"Putar Malam","description":"Pilihan tenang","is_public":true}"#,
@@ -117,6 +146,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
                 Request::builder()
                     .method("POST")
                     .uri(format!("/api/playlists/{}/tracks", playlist.id))
+                    .header(header::COOKIE, &session_cookie)
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(format!(r#"{{"track_id":"{tid}"}}"#)))
                     .unwrap(),
@@ -132,6 +162,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
             Request::builder()
                 .method("PUT")
                 .uri(format!("/api/playlists/{}/tracks/reorder", playlist.id))
+                .header(header::COOKIE, &session_cookie)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(r#"{"from_position":2,"to_position":1}"#))
                 .unwrap(),
@@ -169,6 +200,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
             Request::builder()
                 .method("PATCH")
                 .uri(format!("/api/playlists/{}", playlist.id))
+                .header(header::COOKIE, &session_cookie)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     r#"{"title":"Putar Malam v2","description":null,"is_public":false}"#,
@@ -185,6 +217,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
             Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playlists/{}/tracks/1", playlist.id))
+                .header(header::COOKIE, &session_cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -199,6 +232,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
             Request::builder()
                 .method("POST")
                 .uri("/api/favorites/demo-track-02")
+                .header(header::COOKIE, &session_cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -215,6 +249,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
         .oneshot(
             Request::builder()
                 .uri("/api/library")
+                .header(header::COOKIE, &session_cookie)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -235,6 +270,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
             Request::builder()
                 .method("DELETE")
                 .uri(format!("/api/playlists/{}", playlist.id))
+                .header(header::COOKIE, &session_cookie)
                 .body(Body::empty())
                 .unwrap(),
         )

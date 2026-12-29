@@ -52,3 +52,14 @@
 
 - **Status:** Ditetapkan
 - **Keputusan:** Semua token warna (OKLCH), skala tipografi, jarak, aturan aksesibilitas, dan resolusi perbedaan antara `impeccable` dan `hallmark` merujuk ke `DESIGN.md`.
+
+---
+
+## ADR-006: Sesi Cookie `HttpOnly` & Validasi Audio `lofty` Tanpa JavaScript Tambahan
+
+- **Status:** Diimplementasikan di Fase 4
+- **Keputusan:**
+  - Autentikasi menggunakan Argon2id (`argon2 0.6.0` di `spawn_blocking`) dengan token sesi opak 256-bit acak (`Uuid::new_v4` ganda) yang disimpan di tabel SQLite `sessions` dan dikirim melalui cookie `HttpOnly; SameSite=Lax` (`PITA_COOKIE_SECURE=true` untuk HTTPS).
+  - Kedaluwarsa sesi dievaluasi langsung oleh SQLite (`strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+14 days')`) tanpa ketergantungan crate waktu tambahan.
+  - Unggahan audio di frontend dikirim menggunakan `web_sys::FormData` dan `gloo_net::http::Request::body` — tetap **100% Rust tanpa JavaScript kustom**.
+  - Validasi format dan ekstraksi durasi audio dijalankan di `spawn_blocking` menggunakan `lofty`, dengan pembersihan file sementara otomatis apabila validasi atau penyimpanan database gagal.

@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::config::AppConfig;
 use crate::error::AppError;
-use crate::modules::{auth, storage};
+use crate::modules::storage;
 
 struct TrackStorageMeta {
     audio_path: String,
@@ -123,9 +123,10 @@ pub async fn stream_track_with_range(
     Ok(res.map(Body::new))
 }
 
-/// Records a playback event in `play_history`.
+/// Records a playback event in `play_history` (scoped to `user_id` when authenticated).
 pub async fn record_play_event(
     pool: &SqlitePool,
+    user_id: Option<&str>,
     track_id: &str,
     played_ms: i64,
 ) -> Result<(), AppError> {
@@ -137,7 +138,6 @@ pub async fn record_play_event(
         return Err(AppError::NotFound);
     }
 
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO play_history (id, user_id, track_id, played_ms) VALUES (?1, ?2, ?3, ?4)",

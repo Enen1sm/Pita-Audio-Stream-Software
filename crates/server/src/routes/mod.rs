@@ -1,15 +1,16 @@
 use axum::Json;
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
-use axum::http::{Request, StatusCode};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
+use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{delete, get, post, put};
 use pita_shared::model::{
-    AddPlaylistTrackRequest, AlbumDetailResponse, ArtistDetailResponse, CatalogOverviewResponse,
-    CreatePlaylistRequest, FavoriteStatusResponse, HealthResponse, LibraryOverviewResponse,
-    PlaylistDetailResponse, PlaylistSummary, RecordPlayRequest, ReorderPlaylistRequest,
-    SearchResponse, TrackDetailResponse, UpdatePlaylistRequest,
+    AddPlaylistTrackRequest, AlbumDetailResponse, ArtistDetailResponse, AuthResponse,
+    AuthSessionResponse, CatalogOverviewResponse, CreatePlaylistRequest, FavoriteStatusResponse,
+    HealthResponse, LibraryOverviewResponse, LoginRequest, PlaylistDetailResponse, PlaylistSummary,
+    RecordPlayRequest, RegisterRequest, ReorderPlaylistRequest, SearchResponse,
+    TrackDetailResponse, UpdatePlaylistRequest, UploadTrackResponse,
 };
 use serde::Deserialize;
 use tower_http::cors::{Any, CorsLayer};
@@ -18,6 +19,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::AppState;
 use crate::error::AppError;
+use crate::modules::auth::{self, AuthUser, OptionalAuthUser};
 use crate::modules::{library, player};
 
 #[derive(Debug, Deserialize)]
@@ -26,10 +28,17 @@ struct SearchQueryParams {
     q: String,
 }
 
-/// Builds the Axum router with API endpoints, Range streaming, CORS, tracing, and SPA static serving.
+/// Builds the Axum router with auth, API endpoints, multipart audio upload,
+/// Range streaming, CORS, tracing, and SPA static serving.
 pub fn build_router(state: AppState) -> Router {
+    let upload_limit_bytes = (state.config.max_upload_bytes as usize).saturating_add(1_048_576);
+
     let api_router = Router::new()
         .route("/health", get(health_handler))
+        .route("/auth/register", post(register_handler))
+        .route("/auth/login", post(login_handler))
+        .route("/auth/logout", post(logout_handler))
+        .route("/auth/me", get(auth_me_handler))
         .route("/catalog/overview", get(catalog_overview_handler))
         .route("/search", get(search_handler))
         .route("/albums/{id}", get(album_detail_handler))
@@ -57,7 +66,14 @@ pub fn build_router(state: AppState) -> Router {
             post(add_favorite_handler).delete(remove_favorite_handler),
         )
         .route("/history", delete(clear_history_handler))
-        .route("/tracks/{id}", get(track_detail_handler))
+        .route(
+            "/tracks/upload",
+            post(upload_track_handler).layer(DefaultBodyLimit::max(upload_limit_bytes)),
+        )
+        .route(
+            "/tracks/{id}",
+            get(track_detail_handler).delete(delete_track_handler),
+        )
         .route("/tracks/{id}/stream", get(track_stream_handler))
         .route("/tracks/{id}/play", post(record_play_handler));
 
@@ -96,6 +112,54 @@ async fn health_handler(State(state): State<AppState>) -> Result<Json<HealthResp
     }))
 }
 
+async fn register_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<RegisterRequest>,
+) -> Result<(StatusCode, HeaderMap, Json<AuthResponse>), AppError> {
+    let (user, token) = auth::register_user(&state.pool, payload).await?;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::SET_COOKIE,
+        auth::build_session_cookie_header(&token, state.config.cookie_secure),
+    );
+    Ok((StatusCode::CREATED, headers, Json(AuthResponse { user })))
+}
+
+async fn login_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<LoginRequest>,
+) -> Result<(HeaderMap, Json<AuthResponse>), AppError> {
+    let (user, token) = auth::login_user(&state.pool, payload).await?;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::SET_COOKIE,
+        auth::build_session_cookie_header(&token, state.config.cookie_secure),
+    );
+    Ok((headers, Json(AuthResponse { user })))
+}
+
+async fn logout_handler(
+    State(state): State<AppState>,
+    req_headers: HeaderMap,
+) -> Result<(StatusCode, HeaderMap), AppError> {
+    if let Some(token) = auth::extract_session_token(&req_headers) {
+        auth::logout_session(&state.pool, &token).await?;
+    }
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::SET_COOKIE,
+        auth::build_clear_cookie_header(state.config.cookie_secure),
+    );
+    Ok((StatusCode::NO_CONTENT, headers))
+}
+
+async fn auth_me_handler(OptionalAuthUser(user): OptionalAuthUser) -> Json<AuthSessionResponse> {
+    Json(AuthSessionResponse {
+        authenticated: user.is_some(),
+        user,
+    })
+}
+
 async fn catalog_overview_handler(
     State(state): State<AppState>,
 ) -> Result<Json<CatalogOverviewResponse>, AppError> {
@@ -105,9 +169,11 @@ async fn catalog_overview_handler(
 
 async fn search_handler(
     State(state): State<AppState>,
+    OptionalAuthUser(user): OptionalAuthUser,
     Query(params): Query<SearchQueryParams>,
 ) -> Result<Json<SearchResponse>, AppError> {
-    let res = library::search_catalog(&state.pool, &params.q).await?;
+    let user_id = user.as_ref().map(|u| u.id.as_str());
+    let res = library::search_catalog(&state.pool, &params.q, user_id).await?;
     Ok(Json(res))
 }
 
@@ -133,24 +199,28 @@ async fn artist_detail_handler(
 
 async fn library_overview_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
 ) -> Result<Json<LibraryOverviewResponse>, AppError> {
-    let overview = library::fetch_library_overview(&state.pool).await?;
+    let overview = library::fetch_library_overview(&state.pool, &user.id).await?;
     Ok(Json(overview))
 }
 
 async fn create_playlist_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Json(payload): Json<CreatePlaylistRequest>,
 ) -> Result<(StatusCode, Json<PlaylistSummary>), AppError> {
-    let created = library::create_playlist(&state.pool, payload).await?;
+    let created = library::create_playlist(&state.pool, &user.id, payload).await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
 
 async fn playlist_detail_handler(
     State(state): State<AppState>,
+    OptionalAuthUser(user): OptionalAuthUser,
     Path(id): Path<String>,
 ) -> Result<Json<PlaylistDetailResponse>, AppError> {
-    let detail = library::fetch_playlist_detail(&state.pool, &id)
+    let user_id = user.as_ref().map(|u| u.id.as_str());
+    let detail = library::fetch_playlist_detail(&state.pool, &id, user_id)
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(Json(detail))
@@ -158,73 +228,110 @@ async fn playlist_detail_handler(
 
 async fn update_playlist_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path(id): Path<String>,
     Json(payload): Json<UpdatePlaylistRequest>,
 ) -> Result<Json<PlaylistSummary>, AppError> {
-    let updated = library::update_playlist(&state.pool, &id, payload).await?;
+    let updated = library::update_playlist(&state.pool, &user.id, &id, payload).await?;
     Ok(Json(updated))
 }
 
 async fn delete_playlist_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    library::delete_playlist(&state.pool, &id).await?;
+    library::delete_playlist(&state.pool, &user.id, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn add_playlist_track_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path(id): Path<String>,
     Json(payload): Json<AddPlaylistTrackRequest>,
 ) -> Result<StatusCode, AppError> {
-    library::add_track_to_playlist(&state.pool, &id, &payload.track_id).await?;
+    library::add_track_to_playlist(&state.pool, &user.id, &id, &payload.track_id).await?;
     Ok(StatusCode::CREATED)
 }
 
 async fn remove_playlist_track_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path((id, position)): Path<(String, i64)>,
 ) -> Result<StatusCode, AppError> {
-    library::remove_track_from_playlist(&state.pool, &id, position).await?;
+    library::remove_track_from_playlist(&state.pool, &user.id, &id, position).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn reorder_playlist_track_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path(id): Path<String>,
     Json(payload): Json<ReorderPlaylistRequest>,
 ) -> Result<StatusCode, AppError> {
-    library::reorder_playlist_track(&state.pool, &id, payload.from_position, payload.to_position)
-        .await?;
+    library::reorder_playlist_track(
+        &state.pool,
+        &user.id,
+        &id,
+        payload.from_position,
+        payload.to_position,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn favorite_ids_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
 ) -> Result<Json<Vec<String>>, AppError> {
-    let ids = library::fetch_favorite_ids(&state.pool).await?;
+    let ids = library::fetch_favorite_ids(&state.pool, &user.id).await?;
     Ok(Json(ids))
 }
 
 async fn add_favorite_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path(track_id): Path<String>,
 ) -> Result<Json<FavoriteStatusResponse>, AppError> {
-    let status = library::set_favorite(&state.pool, &track_id, true).await?;
+    let status = library::set_favorite(&state.pool, &user.id, &track_id, true).await?;
     Ok(Json(status))
 }
 
 async fn remove_favorite_handler(
     State(state): State<AppState>,
+    AuthUser(user): AuthUser,
     Path(track_id): Path<String>,
 ) -> Result<Json<FavoriteStatusResponse>, AppError> {
-    let status = library::set_favorite(&state.pool, &track_id, false).await?;
+    let status = library::set_favorite(&state.pool, &user.id, &track_id, false).await?;
     Ok(Json(status))
 }
 
-async fn clear_history_handler(State(state): State<AppState>) -> Result<StatusCode, AppError> {
-    library::clear_play_history(&state.pool).await?;
+async fn clear_history_handler(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> Result<StatusCode, AppError> {
+    library::clear_play_history(&state.pool, &user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn upload_track_handler(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    multipart: Multipart,
+) -> Result<(StatusCode, Json<UploadTrackResponse>), AppError> {
+    let uploaded =
+        library::upload::handle_audio_upload(&state.pool, &state.config, &user.id, multipart)
+            .await?;
+    Ok((StatusCode::CREATED, Json(uploaded)))
+}
+
+async fn delete_track_handler(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    library::upload::delete_uploaded_track(&state.pool, &state.config, &user.id, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -248,9 +355,11 @@ async fn track_stream_handler(
 
 async fn record_play_handler(
     State(state): State<AppState>,
+    OptionalAuthUser(user): OptionalAuthUser,
     Path(id): Path<String>,
     Json(payload): Json<RecordPlayRequest>,
 ) -> Result<StatusCode, AppError> {
-    player::record_play_event(&state.pool, &id, payload.played_ms).await?;
+    let user_id = user.as_ref().map(|u| u.id.as_str());
+    player::record_play_event(&state.pool, user_id, &id, payload.played_ms).await?;
     Ok(StatusCode::NO_CONTENT)
 }

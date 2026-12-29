@@ -53,14 +53,24 @@ impl LibraryState {
         self.favorite_ids.get().iter().any(|id| id == track_id)
     }
 
+    pub fn clear_user_data(&self) {
+        self.favorite_ids.set(Vec::new());
+        self.playlists.set(Vec::new());
+        self.close_picker();
+        self.version_tick.update(|n| *n += 1);
+    }
+
     pub fn refresh_favorites(&self) {
         let fav_sig = self.favorite_ids;
         spawn_local(async move {
-            if let Ok(resp) = Request::get("/api/favorites/ids").send().await
-                && resp.ok()
-                && let Ok(ids) = resp.json::<Vec<String>>().await
-            {
-                fav_sig.set(ids);
+            if let Ok(resp) = Request::get("/api/favorites/ids").send().await {
+                if resp.ok()
+                    && let Ok(ids) = resp.json::<Vec<String>>().await
+                {
+                    fav_sig.set(ids);
+                } else if resp.status() == 401 {
+                    fav_sig.set(Vec::new());
+                }
             }
         });
     }
@@ -68,11 +78,14 @@ impl LibraryState {
     pub fn refresh_playlists(&self) {
         let pl_sig = self.playlists;
         spawn_local(async move {
-            if let Ok(resp) = Request::get("/api/library").send().await
-                && resp.ok()
-                && let Ok(lib) = resp.json::<LibraryOverviewResponse>().await
-            {
-                pl_sig.set(lib.playlists);
+            if let Ok(resp) = Request::get("/api/library").send().await {
+                if resp.ok()
+                    && let Ok(lib) = resp.json::<LibraryOverviewResponse>().await
+                {
+                    pl_sig.set(lib.playlists);
+                } else if resp.status() == 401 {
+                    pl_sig.set(Vec::new());
+                }
             }
         });
     }
@@ -117,6 +130,21 @@ impl LibraryState {
                         tick_sig.update(|n| *n += 1);
                     }
                 }
+                Ok(resp) if resp.status() == 401 => {
+                    fav_sig.update(|ids| {
+                        if currently_fav {
+                            if !ids.iter().any(|id| id == &track_id) {
+                                ids.push(track_id.clone());
+                            }
+                        } else {
+                            ids.retain(|id| id != &track_id);
+                        }
+                    });
+                    player.status_notice.set(Some(
+                        "Masuk ke akun Pita terlebih dahulu untuk menyimpan Lagu Favorit."
+                            .to_string(),
+                    ));
+                }
                 _ => {
                     fav_sig.update(|ids| {
                         if currently_fav {
@@ -159,18 +187,25 @@ impl LibraryState {
                     }
                 };
             this.picker_busy.set(false);
-            if let Ok(resp) = res
-                && resp.ok()
-            {
-                this.close_picker();
-                this.refresh_playlists();
-                this.version_tick.update(|n| *n += 1);
-                player.status_notice.set(Some(format!(
-                    "\"{track_title}\" ditambahkan ke playlist \"{playlist_title}\""
-                )));
+            if let Ok(resp) = res {
+                if resp.ok() {
+                    this.close_picker();
+                    this.refresh_playlists();
+                    this.version_tick.update(|n| *n += 1);
+                    player.status_notice.set(Some(format!(
+                        "\"{track_title}\" ditambahkan ke playlist \"{playlist_title}\""
+                    )));
+                } else if resp.status() == 401 {
+                    this.picker_error.set(Some(
+                        "Silakan masuk terlebih dahulu untuk mengelola playlist.".to_string(),
+                    ));
+                } else {
+                    this.picker_error
+                        .set(Some("Gagal menambahkan lagu ke playlist.".to_string()));
+                }
             } else {
                 this.picker_error
-                    .set(Some("Gagal menambahkan lagu ke playlist.".to_string()));
+                    .set(Some("Gagal terhubung ke server.".to_string()));
             }
         });
     }
@@ -207,17 +242,27 @@ impl LibraryState {
                     return;
                 }
             };
-            if let Ok(resp) = res
-                && resp.ok()
-                && let Ok(created) = resp.json::<PlaylistSummary>().await
-            {
-                on_success_clear.run(());
-                this.add_track_to_playlist(created.id, created.title, track, player);
+            if let Ok(resp) = res {
+                if resp.ok()
+                    && let Ok(created) = resp.json::<PlaylistSummary>().await
+                {
+                    on_success_clear.run(());
+                    this.add_track_to_playlist(created.id, created.title, track, player);
+                } else if resp.status() == 401 {
+                    this.picker_busy.set(false);
+                    this.picker_error.set(Some(
+                        "Silakan masuk terlebih dahulu untuk membuat playlist.".to_string(),
+                    ));
+                } else {
+                    this.picker_busy.set(false);
+                    this.picker_error.set(Some(
+                        "Judul playlist tidak valid atau gagal dibuat.".to_string(),
+                    ));
+                }
             } else {
                 this.picker_busy.set(false);
-                this.picker_error.set(Some(
-                    "Judul playlist tidak valid atau gagal dibuat.".to_string(),
-                ));
+                this.picker_error
+                    .set(Some("Gagal terhubung ke server.".to_string()));
             }
         });
     }

@@ -1,6 +1,7 @@
 //! Library & catalog module (tracks, albums, artists, playlists, favorites, history, search).
 
 pub mod seeder;
+pub mod upload;
 
 use pita_shared::model::{
     AlbumDetailResponse, AlbumSummary, ArtistDetail, ArtistDetailResponse, ArtistSummary,
@@ -14,7 +15,6 @@ use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::modules::auth;
 
 fn map_track_row(row: &SqliteRow) -> TrackSummary {
     let raw_source: String = row.get("source_type");
@@ -167,6 +167,7 @@ pub async fn fetch_catalog_overview(
 pub async fn search_catalog(
     pool: &SqlitePool,
     raw_query: &str,
+    user_id: Option<&str>,
 ) -> Result<SearchResponse, AppError> {
     let trimmed = raw_query.trim().to_string();
     if trimmed.is_empty() {
@@ -180,7 +181,6 @@ pub async fn search_catalog(
     }
 
     let pattern = escape_like_pattern(&trimmed);
-    let user_id = auth::resolve_active_user_id(pool).await?;
 
     let track_rows = sqlx::query(
         r#"
@@ -237,7 +237,7 @@ pub async fn search_catalog(
         SELECT p.id, p.title, p.description, p.is_public, COUNT(pt.track_id) AS track_count
         FROM playlists p
         LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
-        WHERE (p.is_public = 1 OR p.owner_id = ?2)
+        WHERE (p.is_public = 1 OR (?2 IS NOT NULL AND p.owner_id = ?2))
           AND (p.title LIKE ?1 ESCAPE '\' OR COALESCE(p.description, '') LIKE ?1 ESCAPE '\')
         GROUP BY p.id, p.title, p.description, p.is_public
         ORDER BY p.updated_at DESC
@@ -245,7 +245,7 @@ pub async fn search_catalog(
         "#,
     )
     .bind(&pattern)
-    .bind(&user_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
 
@@ -377,12 +377,11 @@ pub async fn fetch_artist_detail(
     }))
 }
 
-/// Fetches the current listener's playlists, favorites, and recent play history.
+/// Fetches the authenticated listener's playlists, favorites, and recent play history.
 pub async fn fetch_library_overview(
     pool: &SqlitePool,
+    user_id: &str,
 ) -> Result<LibraryOverviewResponse, AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
-
     let playlist_rows = sqlx::query(
         r#"
         SELECT p.id, p.title, p.description, p.is_public, COUNT(pt.track_id) AS track_count
@@ -393,7 +392,7 @@ pub async fn fetch_library_overview(
         ORDER BY p.updated_at DESC
         "#,
     )
-    .bind(&user_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
 
@@ -411,7 +410,7 @@ pub async fn fetch_library_overview(
         ORDER BY f.created_at DESC
         "#,
     )
-    .bind(&user_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
 
@@ -426,12 +425,12 @@ pub async fn fetch_library_overview(
         INNER JOIN tracks t ON t.id = ph.track_id
         INNER JOIN artists a ON a.id = t.artist_id
         LEFT JOIN albums al ON al.id = t.album_id
-        WHERE ph.user_id = ?1 OR ph.user_id IS NULL
+        WHERE ph.user_id = ?1
         ORDER BY ph.played_at DESC
         LIMIT 50
         "#,
     )
-    .bind(&user_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
 
@@ -452,9 +451,10 @@ pub async fn fetch_library_overview(
     })
 }
 
-/// Creates a new playlist owned by the active listener.
+/// Creates a new playlist owned by `user_id`.
 pub async fn create_playlist(
     pool: &SqlitePool,
+    user_id: &str,
     req: CreatePlaylistRequest,
 ) -> Result<PlaylistSummary, AppError> {
     let title =
@@ -463,7 +463,6 @@ pub async fn create_playlist(
         .description
         .map(|d| d.trim().to_string())
         .filter(|d| !d.is_empty());
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let id = Uuid::new_v4().to_string();
     let is_public_int = if req.is_public { 1_i64 } else { 0_i64 };
 
@@ -474,7 +473,7 @@ pub async fn create_playlist(
         "#,
     )
     .bind(&id)
-    .bind(&user_id)
+    .bind(user_id)
     .bind(&title)
     .bind(&description)
     .bind(is_public_int)
@@ -490,23 +489,23 @@ pub async fn create_playlist(
     })
 }
 
-/// Fetches a playlist and its ordered tracks.
+/// Fetches a playlist and its ordered tracks if public or owned by `user_id`.
 pub async fn fetch_playlist_detail(
     pool: &SqlitePool,
     playlist_id: &str,
+    user_id: Option<&str>,
 ) -> Result<Option<PlaylistDetailResponse>, AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let row = sqlx::query(
         r#"
         SELECT p.id, p.title, p.description, p.is_public, COUNT(pt.track_id) AS track_count
         FROM playlists p
         LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
-        WHERE p.id = ?1 AND (p.owner_id = ?2 OR p.is_public = 1)
+        WHERE p.id = ?1 AND (p.is_public = 1 OR (?2 IS NOT NULL AND p.owner_id = ?2))
         GROUP BY p.id, p.title, p.description, p.is_public
         "#,
     )
     .bind(playlist_id)
-    .bind(&user_id)
+    .bind(user_id)
     .fetch_optional(pool)
     .await?;
 
@@ -545,9 +544,10 @@ pub async fn fetch_playlist_detail(
     Ok(Some(PlaylistDetailResponse { playlist, tracks }))
 }
 
-/// Updates playlist title, description, and public visibility.
+/// Updates playlist title, description, and public visibility if owned by `user_id`.
 pub async fn update_playlist(
     pool: &SqlitePool,
+    user_id: &str,
     playlist_id: &str,
     req: UpdatePlaylistRequest,
 ) -> Result<PlaylistSummary, AppError> {
@@ -557,7 +557,6 @@ pub async fn update_playlist(
         .description
         .map(|d| d.trim().to_string())
         .filter(|d| !d.is_empty());
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let is_public_int = if req.is_public { 1_i64 } else { 0_i64 };
 
     let res = sqlx::query(
@@ -572,7 +571,7 @@ pub async fn update_playlist(
     .bind(&description)
     .bind(is_public_int)
     .bind(playlist_id)
-    .bind(&user_id)
+    .bind(user_id)
     .execute(pool)
     .await?;
 
@@ -595,12 +594,15 @@ pub async fn update_playlist(
     })
 }
 
-/// Deletes a playlist owned by the active listener.
-pub async fn delete_playlist(pool: &SqlitePool, playlist_id: &str) -> Result<(), AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
+/// Deletes a playlist owned by `user_id`.
+pub async fn delete_playlist(
+    pool: &SqlitePool,
+    user_id: &str,
+    playlist_id: &str,
+) -> Result<(), AppError> {
     let res = sqlx::query("DELETE FROM playlists WHERE id = ?1 AND owner_id = ?2")
         .bind(playlist_id)
-        .bind(&user_id)
+        .bind(user_id)
         .execute(pool)
         .await?;
     if res.rows_affected() == 0 {
@@ -609,17 +611,17 @@ pub async fn delete_playlist(pool: &SqlitePool, playlist_id: &str) -> Result<(),
     Ok(())
 }
 
-/// Appends a track to the end of a playlist.
+/// Appends a track to the end of a playlist owned by `user_id`.
 pub async fn add_track_to_playlist(
     pool: &SqlitePool,
+    user_id: &str,
     playlist_id: &str,
     track_id: &str,
 ) -> Result<(), AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let owned: Option<(String,)> =
         sqlx::query_as("SELECT id FROM playlists WHERE id = ?1 AND owner_id = ?2")
             .bind(playlist_id)
-            .bind(&user_id)
+            .bind(user_id)
             .fetch_optional(pool)
             .await?;
     if owned.is_none() {
@@ -662,17 +664,17 @@ pub async fn add_track_to_playlist(
     Ok(())
 }
 
-/// Removes a track at `position` from a playlist and compacts remaining positions cleanly.
+/// Removes a track at `position` from a playlist owned by `user_id` and compacts positions.
 pub async fn remove_track_from_playlist(
     pool: &SqlitePool,
+    user_id: &str,
     playlist_id: &str,
     position: i64,
 ) -> Result<(), AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let owned: Option<(String,)> =
         sqlx::query_as("SELECT id FROM playlists WHERE id = ?1 AND owner_id = ?2")
             .bind(playlist_id)
-            .bind(&user_id)
+            .bind(user_id)
             .fetch_optional(pool)
             .await?;
     if owned.is_none() {
@@ -701,18 +703,18 @@ pub async fn remove_track_from_playlist(
     Ok(())
 }
 
-/// Moves a track from `from_position` to `to_position` inside a playlist.
+/// Moves a track from `from_position` to `to_position` inside a playlist owned by `user_id`.
 pub async fn reorder_playlist_track(
     pool: &SqlitePool,
+    user_id: &str,
     playlist_id: &str,
     from_position: i64,
     to_position: i64,
 ) -> Result<(), AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
     let owned: Option<(String,)> =
         sqlx::query_as("SELECT id FROM playlists WHERE id = ?1 AND owner_id = ?2")
             .bind(playlist_id)
-            .bind(&user_id)
+            .bind(user_id)
             .fetch_optional(pool)
             .await?;
     if owned.is_none() {
@@ -778,9 +780,8 @@ async fn resequence_playlist_tracks(
     Ok(())
 }
 
-/// Returns all favorited track IDs for the active listener.
-pub async fn fetch_favorite_ids(pool: &SqlitePool) -> Result<Vec<String>, AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
+/// Returns all favorited track IDs for `user_id`.
+pub async fn fetch_favorite_ids(pool: &SqlitePool, user_id: &str) -> Result<Vec<String>, AppError> {
     let rows: Vec<(String,)> = sqlx::query_as("SELECT track_id FROM favorites WHERE user_id = ?1")
         .bind(user_id)
         .fetch_all(pool)
@@ -788,9 +789,10 @@ pub async fn fetch_favorite_ids(pool: &SqlitePool) -> Result<Vec<String>, AppErr
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
-/// Marks or unmarks a track as favorite for the active listener.
+/// Marks or unmarks a track as favorite for `user_id`.
 pub async fn set_favorite(
     pool: &SqlitePool,
+    user_id: &str,
     track_id: &str,
     favorite: bool,
 ) -> Result<FavoriteStatusResponse, AppError> {
@@ -802,16 +804,15 @@ pub async fn set_favorite(
         return Err(AppError::NotFound);
     }
 
-    let user_id = auth::resolve_active_user_id(pool).await?;
     if favorite {
         sqlx::query("INSERT OR IGNORE INTO favorites (user_id, track_id) VALUES (?1, ?2)")
-            .bind(&user_id)
+            .bind(user_id)
             .bind(track_id)
             .execute(pool)
             .await?;
     } else {
         sqlx::query("DELETE FROM favorites WHERE user_id = ?1 AND track_id = ?2")
-            .bind(&user_id)
+            .bind(user_id)
             .bind(track_id)
             .execute(pool)
             .await?;
@@ -823,10 +824,9 @@ pub async fn set_favorite(
     })
 }
 
-/// Clears play history entries belonging to the active listener (or guest plays).
-pub async fn clear_play_history(pool: &SqlitePool) -> Result<(), AppError> {
-    let user_id = auth::resolve_active_user_id(pool).await?;
-    sqlx::query("DELETE FROM play_history WHERE user_id = ?1 OR user_id IS NULL")
+/// Clears play history entries belonging to `user_id`.
+pub async fn clear_play_history(pool: &SqlitePool, user_id: &str) -> Result<(), AppError> {
+    sqlx::query("DELETE FROM play_history WHERE user_id = ?1")
         .bind(user_id)
         .execute(pool)
         .await?;

@@ -4,6 +4,14 @@ Semua perubahan penting pada proyek **Pita** dicatat di dokumen ini. Format meng
 
 ## [Unreleased]
 
+### Fase 4 — Autentikasi & Unggah Audio
+- Menambahkan DTO auth & upload (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `AuthSessionResponse`, `UploadTrackResponse`) serta validasi username, email, nama tampilan, kata sandi, artis, dan album di `crates/shared`.
+- Mengimplementasikan autentikasi berbasis `argon2` (Argon2id) dan cookie sesi `HttpOnly` (`pita_session`) yang tersimpan di tabel SQLite `sessions`, beserta extractor Axum `AuthUser` dan `OptionalAuthUser`.
+- Melindungi rute mutasi/koleksi pribadi (`/api/library`, `/api/playlists*`, `/api/favorites*`, `/api/history`, `/api/tracks/upload`, `DELETE /api/tracks/{id}`) dengan isolasi per akun.
+- Mengimplementasikan unggah multipart audio (`POST /api/tracks/upload`) dengan batas ukuran, penyimpanan aman UUID di `audio_dir/uploads/`, validasi format & durasi memakai `lofty`, dan kewajiban atribusi kepemilikan atau lisensi Creative Commons, serta `DELETE /api/tracks/{id}` khusus pengunggah.
+- Membangun `AuthState`, tampilan Masuk/Daftar/Keluar di `AuthPage`, form unggah `FormData` di `UploadPage` dengan tombol putar langsung, ajakan masuk bersih di `LibraryPage` & `PlaylistPickerDrawer`, indikator nama pengguna di `TopNavBar`, debounce pencarian `250ms`, dan pemformatan waktu `played_at`.
+- Menambahkan test integrasi `crates/server/tests/auth_and_upload.rs` dan memperbarui `library_and_search.rs` agar menggunakan sesi terautentikasi.
+
 ### Fase 3 — Library, Playlist CRUD, Pencarian, Favorit & Detail Katalog
 - Menambahkan DTO Fase 3 (`AlbumDetailResponse`, `ArtistDetailResponse`, `SearchResponse`, `PlaylistDetailResponse`, `CreatePlaylistRequest`, `UpdatePlaylistRequest`, `ReorderPlaylistRequest`, `FavoriteStatusResponse`, `LibraryOverviewResponse`, `PlayHistoryEntry`) serta `validate_playlist_title` di `crates/shared`.
 - Mengimplementasikan endpoint backend di `crates/server`: `GET /api/search?q=...`, `GET /api/albums/{id}`, `GET /api/artists/{id}`, `GET /api/library`, CRUD penuh playlist (`POST /api/playlists`, `GET/PATCH/DELETE /api/playlists/{id}`, tambah/hapus/urutkan ulang lagu), toggle favorit (`GET /api/favorites/ids`, `POST/DELETE /api/favorites/{track_id}`), dan `DELETE /api/history`, plus test integrasi `library_and_search.rs`.

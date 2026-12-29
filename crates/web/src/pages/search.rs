@@ -5,6 +5,8 @@ use leptos_router::components::A;
 use leptos_router::hooks::{use_navigate, use_query_map};
 use pita_shared::model::SearchResponse;
 use pita_shared::validation::encode_query_component;
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 
 use crate::components::icons::{SearchIcon, TapeSpoolIcon};
 use crate::components::track_list::TrackList;
@@ -39,6 +41,7 @@ pub fn SearchPage() -> impl IntoView {
     let navigate = use_navigate();
     let keyword = RwSignal::new(String::new());
     let active_query = RwSignal::new(String::new());
+    let debounce_seq = RwSignal::new(0_u64);
 
     Effect::new(move || {
         let q = query_map.get().get("q").unwrap_or_default();
@@ -52,11 +55,13 @@ pub fn SearchPage() -> impl IntoView {
     let on_submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
         let raw = keyword.get_untracked();
-        let trimmed = raw.trim();
+        let trimmed = raw.trim().to_string();
+        debounce_seq.update(|n| *n += 1);
+        active_query.set(trimmed.clone());
         if trimmed.is_empty() {
             navigate("/cari", Default::default());
         } else {
-            let encoded = encode_query_component(trimmed);
+            let encoded = encode_query_component(&trimmed);
             navigate(&format!("/cari?q={encoded}"), Default::default());
         }
     };
@@ -93,7 +98,27 @@ pub fn SearchPage() -> impl IntoView {
                                 on:input=move |ev| {
                                     let val = event_target_value(&ev);
                                     keyword.set(val.clone());
-                                    active_query.set(val);
+                                    if val.trim().is_empty() {
+                                        debounce_seq.update(|n| *n += 1);
+                                        active_query.set(String::new());
+                                        return;
+                                    }
+                                    let next_seq = debounce_seq.get_untracked().wrapping_add(1);
+                                    debounce_seq.set(next_seq);
+                                    if let Some(window) = web_sys::window() {
+                                        let val_delayed = val;
+                                        let cb = Closure::once_into_js(move || {
+                                            if debounce_seq.get_untracked() == next_seq {
+                                                active_query.set(val_delayed);
+                                            }
+                                        });
+                                        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                                            cb.unchecked_ref(),
+                                            250,
+                                        );
+                                    } else {
+                                        active_query.set(val);
+                                    }
                                 }
                             />
                         </div>
