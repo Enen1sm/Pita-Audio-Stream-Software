@@ -15,6 +15,96 @@ pub enum ValidationError {
     MissingAttributionText,
     #[error("URL lisensi tidak valid (harus diawali http:// atau https://)")]
     InvalidLicenseUrl,
+    #[error("Username harus 3–32 karakter huruf kecil, angka, '-', atau '_'")]
+    InvalidUsername,
+    #[error("Alamat email tidak valid")]
+    InvalidEmail,
+    #[error("Nama tampilan tidak boleh kosong atau melebihi 80 karakter")]
+    InvalidDisplayName,
+    #[error("Kata sandi harus terdiri dari 8–128 karakter")]
+    InvalidPassword,
+    #[error("Nama artis tidak boleh kosong atau melebihi 120 karakter")]
+    InvalidArtistName,
+    #[error("Judul album tidak boleh kosong atau melebihi 160 karakter")]
+    InvalidAlbumTitle,
+}
+
+/// Validates and normalizes an account username (3–32 ASCII `[a-z0-9_-]`).
+pub fn validate_username(raw: &str) -> Result<String, ValidationError> {
+    let normalized = raw.trim().to_ascii_lowercase();
+    let len = normalized.len();
+    if !(3..=32).contains(&len) {
+        return Err(ValidationError::InvalidUsername);
+    }
+    let bytes = normalized.as_bytes();
+    let valid_edge = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    if !valid_edge(bytes[0]) || !valid_edge(bytes[len - 1]) {
+        return Err(ValidationError::InvalidUsername);
+    }
+    if !bytes
+        .iter()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'_')
+    {
+        return Err(ValidationError::InvalidUsername);
+    }
+    Ok(normalized)
+}
+
+/// Validates and normalizes an account email address.
+pub fn validate_email(raw: &str) -> Result<String, ValidationError> {
+    let normalized = raw.trim().to_ascii_lowercase();
+    if normalized.is_empty() || normalized.len() > 120 || normalized.contains(char::is_whitespace) {
+        return Err(ValidationError::InvalidEmail);
+    }
+    let mut parts = normalized.split('@');
+    let local = parts.next().unwrap_or_default();
+    let domain = parts.next().unwrap_or_default();
+    if parts.next().is_some()
+        || local.is_empty()
+        || domain.is_empty()
+        || !domain.contains('.')
+        || domain.starts_with('.')
+        || domain.ends_with('.')
+    {
+        return Err(ValidationError::InvalidEmail);
+    }
+    Ok(normalized)
+}
+
+/// Validates an account display name before persistence.
+pub fn validate_display_name(raw: &str) -> Result<String, ValidationError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 80 {
+        return Err(ValidationError::InvalidDisplayName);
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Validates a plaintext password length (8–128 characters).
+pub fn validate_password(raw: &str) -> Result<(), ValidationError> {
+    let len = raw.chars().count();
+    if !(8..=128).contains(&len) {
+        return Err(ValidationError::InvalidPassword);
+    }
+    Ok(())
+}
+
+/// Validates an artist name before persistence or upload.
+pub fn validate_artist_name(raw: &str) -> Result<String, ValidationError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 120 {
+        return Err(ValidationError::InvalidArtistName);
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Validates an optional album title before persistence or upload.
+pub fn validate_album_title(raw: &str) -> Result<String, ValidationError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 160 {
+        return Err(ValidationError::InvalidAlbumTitle);
+    }
+    Ok(trimmed.to_string())
 }
 
 /// Validates a track title before persistence or submission.
@@ -158,5 +248,49 @@ mod tests {
             "kaset%20%26%20pita%20%231"
         );
         assert_eq!(encode_query_component("CC-BY_4.0~id"), "CC-BY_4.0~id");
+    }
+
+    #[test]
+    fn validates_auth_and_upload_fields() {
+        assert_eq!(
+            validate_username("  Arsip_Kaset-01 "),
+            Ok("arsip_kaset-01".to_string())
+        );
+        assert_eq!(
+            validate_username("_bad"),
+            Err(ValidationError::InvalidUsername)
+        );
+        assert_eq!(
+            validate_username("ab"),
+            Err(ValidationError::InvalidUsername)
+        );
+
+        assert_eq!(
+            validate_email("  Pendengar@Pita.ID "),
+            Ok("pendengar@pita.id".to_string())
+        );
+        assert_eq!(
+            validate_email("bukan-email"),
+            Err(ValidationError::InvalidEmail)
+        );
+
+        assert!(validate_password("rahasia12").is_ok());
+        assert_eq!(
+            validate_password("pendek"),
+            Err(ValidationError::InvalidPassword)
+        );
+
+        assert_eq!(
+            validate_display_name("  Kaset Indie  "),
+            Ok("Kaset Indie".to_string())
+        );
+        assert_eq!(
+            validate_artist_name("  Proyek Nada "),
+            Ok("Proyek Nada".to_string())
+        );
+        assert_eq!(
+            validate_album_title("  Album Sisi A "),
+            Ok("Album Sisi A".to_string())
+        );
     }
 }

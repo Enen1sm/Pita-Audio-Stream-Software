@@ -8,6 +8,13 @@ pub fn ensure_audio_dir(audio_dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(audio_dir)
 }
 
+/// Ensures the `uploads` subdirectory exists inside `audio_dir`.
+pub fn ensure_uploads_dir(audio_dir: &Path) -> std::io::Result<PathBuf> {
+    let dir = audio_dir.join("uploads");
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
 /// Resolves a stored relative audio key safely inside `audio_dir`, preventing traversal.
 pub fn resolve_safe_audio_path(audio_dir: &Path, relative_key: &str) -> Option<PathBuf> {
     if relative_key.is_empty()

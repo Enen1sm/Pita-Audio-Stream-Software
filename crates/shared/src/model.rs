@@ -189,6 +189,42 @@ pub struct UserPublic {
     pub display_name: String,
 }
 
+/// Payload for `POST /api/auth/register`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub email: String,
+    pub display_name: String,
+    pub password: String,
+}
+
+/// Payload for `POST /api/auth/login` (`identifier` accepts username or email).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoginRequest {
+    pub identifier: String,
+    pub password: String,
+}
+
+/// Response returned after successful registration or login.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthResponse {
+    pub user: UserPublic,
+}
+
+/// Current listener session status returned by `GET /api/auth/me`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthSessionResponse {
+    pub authenticated: bool,
+    pub user: Option<UserPublic>,
+}
+
+/// Response returned after uploading an audio track via `POST /api/tracks/upload`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadTrackResponse {
+    pub track: TrackSummary,
+    pub stream_url: String,
+}
+
 /// Overview payload returned by `GET /api/catalog/overview`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogOverviewResponse {

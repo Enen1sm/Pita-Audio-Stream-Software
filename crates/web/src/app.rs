@@ -12,13 +12,18 @@ use crate::pages::home::HomePage;
 use crate::pages::library::LibraryPage;
 use crate::pages::search::SearchPage;
 use crate::pages::upload::UploadPage;
+use crate::state::auth::AuthState;
 use crate::state::library::LibraryState;
 use crate::state::player::PlayerState;
 
 #[component]
 pub fn App() -> impl IntoView {
-    provide_context(PlayerState::new());
-    provide_context(LibraryState::new());
+    let player = PlayerState::new();
+    let library = LibraryState::new();
+    let auth = AuthState::new();
+    provide_context(player);
+    provide_context(library);
+    provide_context(auth);
 
     view! {
         <Router>

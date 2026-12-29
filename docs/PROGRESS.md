@@ -34,5 +34,30 @@
     - Penambahan error state eksplisit pada form edit/aksi `PlaylistDetailPage`, konfirmasi 2-langkah untuk `"Bersihkan Riwayat"`, dan SPA `HTTP 200 OK`.
 
 ### Catatan Jujur / Hal yang Masih Terbuka
-- Saat ini seluruh playlist, favorit, dan riwayat putar masih menggunakan akun lokal bawaan (`local-listener`) sampai sistem login multi-pengguna (Argon2 + sesi cookie `HttpOnly`) dan unggah audio diaktifkan pada **Fase 4**.
-- Beberapa item polish non-blokir dari daftar critique (`F5` debounce ketik `SearchPage`, `F11` menyatukan `TrackList` ke baris reorder `PlaylistDetailPage`/Riwayat, `F15` pemformatan waktu relatif pada `played_at`, `F16` variasi visual placeholder Album vs Artis vs Playlist) dicatat untuk penyempurnaan di Fase 4/5.
+- Beberapa item polish non-blokir dari daftar critique (`F11` menyatukan `TrackList` ke baris reorder `PlaylistDetailPage`/Riwayat, `F16` variasi visual placeholder Album vs Artis vs Playlist) dicatat untuk penyempurnaan di Fase 5.
+
+---
+
+## Fase 4 — Autentikasi & Unggah Audio *(Selesai di branch `feat/phase-4-auth-upload`)*
+
+### Yang Sudah Selesai
+- **Model & Validasi Bersama (`crates/shared`):**
+  - Menambahkan `RegisterRequest`, `LoginRequest`, `AuthResponse`, `AuthSessionResponse`, dan `UploadTrackResponse` di `crates/shared/src/model.rs`.
+  - Menambahkan `validate_username`, `validate_email`, `validate_display_name`, `validate_password`, `validate_artist_name`, dan `validate_album_title` beserta unit test di `crates/shared/src/validation.rs`.
+- **Backend Autentikasi & Unggah Audio (`crates/server`):**
+  - Menambahkan `argon2 = "0.6.0"` (Argon2id via `spawn_blocking`) dan `lofty = "0.22.3"` (resolusi kunci `0.22.4` pada `Cargo.lock`) untuk ekstraksi durasi/validasi file audio nyata.
+  - Mengimplementasikan `crates/server/src/modules/auth/mod.rs`: `register_user`, `login_user`, `logout_session`, `resolve_session_user`, cookie sesi `HttpOnly` (`pita_session`, `SameSite=Lax`, flag `Secure` opsional via `PITA_COOKIE_SECURE`), serta extractor `AuthUser` dan `OptionalAuthUser`.
+  - Melindungi rute mutasi/pribadi (`GET /api/library`, `POST/PATCH/DELETE /api/playlists*`, `GET /api/favorites/ids`, `POST/DELETE /api/favorites/{track_id}`, `DELETE /api/history`, `POST /api/tracks/upload`, `DELETE /api/tracks/{id}`) dengan `AuthUser` (`401 Unauthorized` untuk tamu) sambil menjaga katalog publik & streaming audio tetap dapat diakses.
+  - Mengimplementasikan `crates/server/src/modules/library/upload.rs`: unggah multipart dengan batas ukuran (`PITA_MAX_UPLOAD_BYTES`), penyimpanan aman UUID di `audio_dir/uploads/`, pemeriksaan format dan durasi via `lofty`, penolakan file rusak/palsu, upsert artis/album, serta kewajiban atribusi kepemilikan (`user_upload`) atau lisensi Creative Commons (`creative_commons`).
+  - Menambahkan test integrasi `crates/server/tests/auth_and_upload.rs` dan memperbarui `crates/server/tests/library_and_search.rs` agar menggunakan sesi autentikasi.
+- **Frontend Auth, Upload & Polish (`crates/web`):**
+  - Menambahkan `AuthState` (`crates/web/src/state/auth.rs`) untuk memuat `/api/auth/me`, menyegarkan `LibraryState` saat masuk/daftar, dan membersihkan state pengguna saat keluar.
+  - Memperbarui `TopNavBar` (`nav.rs`) untuk menampilkan nama tampilan pengguna saat masuk, `AuthPage` (`/masuk`) untuk Masuk, Daftar Akun, dan Keluar, `UploadPage` (`/unggah`) dengan `FormData` upload nyata, pilihan sumber `user_upload` / `creative_commons`, auto-fill URL lisensi CC, dan tombol putar langsung setelah sukses.
+  - Memperbarui `LibraryPage` (`/koleksi`) dan `PlaylistPickerDrawer` agar menampilkan ajakan masuk yang bersih bagi tamu, menambahkan debounce pencarian `250ms` di `SearchPage`, dan memformat waktu `played_at` di `LibraryPage`.
+- **Verifikasi:**
+  - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --offline` (**14 passed, 0 failed**), `trunk build --offline` (di `crates/web`), dan `cargo build -p pita-server --offline` seluruhnya lulus.
+  - Smoke test HTTP langsung terhadap `http://127.0.0.1:3000` memverifikasi: `GET /api/health` (`200`), tamu `GET /api/library` (`401`), SPA `/masuk` & `/unggah` (`200`), registrasi (`201`), `GET /api/auth/me` (`200`), unggah WAV sintetis CC BY 4.0 (`201`, `duration_ms: 2000`), streaming `Range: bytes=0-63` (`206`, `64` byte), favorit (`200`), `GET /api/library` (`200`, `1` favorit), hapus lagu (`204`), logout (`204`), dan akses ulang `/api/library` pasca-logout (`401`).
+  - Audit statis CSS/anti-slop: `0` literal hex/rgb, `0` `transition: all`, token `oklch` aktif, `prefers-reduced-motion`, `:focus-visible`, dan `overflow-x: clip` terpasang; satu `linear-gradient` hanya untuk track progres `seek-slider` memakai token aksen.
+
+### Catatan Jujur / Hal yang Masih Terbuka
+- Subagent otomatis untuk verifikasi visual browser dan `/impeccable critique` (`flash`) gagal karena batas kuota API (`429 RESOURCE_EXHAUSTED`). Verifikasi visual responsif manual di browser (`1440×900` dan `390×844`) pada tab `http://127.0.0.1:3000/masuk` dan `/unggah` disarankan sebelum merge ke `main`.

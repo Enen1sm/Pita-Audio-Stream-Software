@@ -49,11 +49,11 @@ Seluruh kode akan diorganisasi dalam Cargo workspace dengan batas modul yang jel
 - [x] Tampilan atribusi lisensi CC setiap lagu pada daftar lagu dan antrean pemutar.
 - [x] Verifikasi penuh + uji browser mobile & desktop + critique UI & perbaikan.
 
-### Fase 4 — Autentikasi & Unggah Audio
-- Registrasi & Login pengguna (Argon2 + sesi cookie `HttpOnly` di SQLite).
-- Proteksi rute mutasi (unggah, ubah/hapus playlist milik pengguna, favorit, riwayat pribadi).
-- Pipeline unggah audio (validasi format MP3/FLAC/OGG/WAV/M4A, batas ukuran, ekstraksi durasi & tag dengan `lofty`, form wajib atribusi kepemilikan atau lisensi CC).
-- Verifikasi penuh + uji browser mobile & desktop + audit/critique UI.
+### Fase 4 — Autentikasi & Unggah Audio *(Selesai, menunggu review & merge)*
+- [x] Registrasi & Login pengguna (Argon2id + sesi cookie `HttpOnly` di SQLite).
+- [x] Proteksi rute mutasi (unggah, ubah/hapus playlist milik pengguna, favorit, riwayat pribadi).
+- [x] Pipeline unggah audio (validasi format MP3/FLAC/OGG/Opus/WAV/M4A/AAC, batas ukuran, ekstraksi durasi dengan `lofty`, form wajib atribusi kepemilikan atau lisensi CC).
+- [x] Verifikasi build/test/smoke HTTP & audit statis CSS *(verifikasi visual subagent browser & critique otomatis tertunda karena kuota API 429)*.
 
 ### Fase 5 — Polish, PWA, Aksesibilitas & Deploy
 - Manifest PWA (`manifest.webmanifest`) dan Service Worker untuk App Shell (tanpa mengganggu streaming Range audio).

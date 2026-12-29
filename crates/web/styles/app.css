@@ -817,6 +817,35 @@ kbd {
   min-height: 1lh;
 }
 
+.topbar-user-pill {
+  max-width: 160px;
+}
+
+.topbar-user-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.two-col-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-md);
+}
+
+.fieldset-clean {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  padding-top: var(--space-2xs);
+}
+
 /* Persistent Mini Player / Transport Bar */
 .player-dock {
   position: fixed;
@@ -1381,6 +1410,10 @@ kbd {
   .btn--icon {
     min-width: 36px;
     min-height: 36px;
+  }
+
+  .two-col-fields {
+    grid-template-columns: 1.5fr 1fr;
   }
 }
 

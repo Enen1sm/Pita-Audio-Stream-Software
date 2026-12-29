@@ -12,6 +12,7 @@ pub struct AppConfig {
     pub cors_origin: String,
     pub max_upload_bytes: u64,
     pub seed_demo: bool,
+    pub cookie_secure: bool,
 }
 
 impl AppConfig {
@@ -38,6 +39,9 @@ impl AppConfig {
         let seed_demo = env::var("PITA_SEED_DEMO")
             .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"))
             .unwrap_or(false);
+        let cookie_secure = env::var("PITA_COOKIE_SECURE")
+            .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"))
+            .unwrap_or(false);
 
         Self {
             host,
@@ -48,6 +52,7 @@ impl AppConfig {
             cors_origin,
             max_upload_bytes,
             seed_demo,
+            cookie_secure,
         }
     }
 }

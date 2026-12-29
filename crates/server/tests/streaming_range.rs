@@ -30,6 +30,7 @@ async fn streams_audio_with_http_range_and_records_history() {
         cors_origin: "http://127.0.0.1:8080".to_string(),
         max_upload_bytes: 1024,
         seed_demo: true,
+        cookie_secure: false,
     };
     let app = build_router(AppState::new(pool.clone(), config));
 
