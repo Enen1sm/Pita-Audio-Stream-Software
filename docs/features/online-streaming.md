@@ -1,6 +1,6 @@
 # Rencana Fitur: Streaming Lagu Online Multi-Sumber
 
-> **Status:** Menunggu persetujuan pengguna sebelum mengubah kode.
+> **Status:** Diimplementasikan di branch `feat/online-streaming` (teruji unit, integrasi mock, clippy, dan build WASM).
 > **Dokumen terkait:** [docs/SOURCES.md](../SOURCES.md), [docs/DECISIONS.md](../DECISIONS.md), [DESIGN.md](../../DESIGN.md).
 
 ---

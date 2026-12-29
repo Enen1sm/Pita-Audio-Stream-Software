@@ -61,3 +61,25 @@
 
 ### Catatan Jujur / Hal yang Masih Terbuka
 - Subagent otomatis untuk verifikasi visual browser dan `/impeccable critique` (`flash`) gagal karena batas kuota API (`429 RESOURCE_EXHAUSTED`). Verifikasi visual responsif manual di browser (`1440×900` dan `390×844`) pada tab `http://127.0.0.1:3000/masuk` dan `/unggah` disarankan sebelum merge ke `main`.
+
+---
+
+## Fitur Tambahan — Streaming Lagu Online Multi-Sumber *(Selesai di branch `feat/online-streaming`)*
+
+- **Merge Fase 4:** `feat/phase-4-auth-upload` (termasuk `docs/SOURCES.md` dan `docs/features/online-streaming.md`) sudah di-merge ke `main` (`6f9ea98`).
+- **Model & Migrasi (`crates/shared`, `crates/server/migrations`):**
+  - Perluasan `SourceType` (`ExternalStream`, `YoutubeEmbed`), penambahan `ProviderId`, `PlaybackKind`, `TrackSourceLink`, `PlaybackDescriptor`, `ProviderStatus`, dan `MaterializeTrackRequest` di `crates/shared/src/model.rs`.
+  - Migrasi `0002_online_sources.sql` (rebuild aman `tracks`, index unik `(provider, external_id)`, tabel `track_sources`, dan `provider_search_cache`).
+- **Backend Providers (`crates/server/src/modules/providers/`):**
+  - Trait dyn-compatible `MusicProvider` (`search`, `get_metadata`, `resolve_playback`).
+  - Implementasi: `local.rs`, `audius.rs` (`api.audius.co/v1`), `jamendo.rs` (`api.jamendo.com/v3.0`), `internet_archive.rs` (filter ketat `licenseurl` + URL kanonis `archive.org/download/`), `youtube.rs` (Data API v3 + `videos.list` durasi ISO-8601), dan `registry.rs` (eksekusi paralel via `tokio::task::JoinSet`, cache SQLite, graceful degradation, dan deduplikasi yang mempertahankan seluruh `TrackSourceLink`).
+  - Endpoint baru: `POST /api/tracks/materialize`, `GET /api/tracks/{id}/playback`, serta perluasan `GET /api/search?q=...&sources=...&include_youtube=...`.
+  - Test baru `crates/server/tests/providers_online.rs`: filter lisensi Internet Archive, parser durasi YouTube, deduplikasi multi-sumber, cache SQLite, graceful degradation, dan alur materialize -> favorit -> library.
+- **Frontend (`crates/web`):**
+  - `PlayerState` mendukung `AudioStream` (lokal HTTP Range + stream eksternal/on-demand resolve) dan `YoutubeEmbed`.
+  - `LibraryState` otomatis memanggil `POST /api/tracks/materialize` untuk lagu online sebelum favorit/playlist.
+  - Komponen `YoutubePanel` terlihat minimal `200×200px` (`youtube-nocookie.com/embed/...`) di atas mini player sesuai ToS YouTube.
+  - `TrackList` menampilkan badge sumber, tautan sumber asli, dan jumlah sumber duplikat gabungan (`+N sumber`); `SearchPage` menambahkan chip filter sumber dan memicu YouTube hanya saat tombol Cari/Enter.
+- **Verifikasi:**
+  - `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --offline` (**16 passed, 0 failed**), `trunk build --offline`, dan `cargo build -p pita-server --offline` lulus.
+  - Catatan jujur: pencarian langsung ke Jamendo dan YouTube memerlukan `PITA_JAMENDO_CLIENT_ID` / `PITA_YOUTUBE_API_KEY` di `.env` (saat kosong, keduanya nonaktif dengan elegan tanpa mengganggu sumber lain).

@@ -3,7 +3,7 @@ use gloo_net::http::Request;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_navigate, use_query_map};
-use pita_shared::model::SearchResponse;
+use pita_shared::model::{ProviderId, SearchResponse};
 use pita_shared::validation::encode_query_component;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -11,7 +11,20 @@ use wasm_bindgen::closure::Closure;
 use crate::components::icons::{SearchIcon, TapeSpoolIcon};
 use crate::components::track_list::TrackList;
 
-async fn fetch_search(query: String) -> Result<SearchResponse, String> {
+const SOURCE_FILTERS: [(&str, &str); 6] = [
+    ("all", "Semua"),
+    ("local", "Lokal"),
+    ("audius", "Audius"),
+    ("jamendo", "Jamendo"),
+    ("internet_archive", "Archive"),
+    ("youtube", "YouTube"),
+];
+
+async fn fetch_search(
+    query: String,
+    source_filter: String,
+    include_youtube: bool,
+) -> Result<SearchResponse, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(SearchResponse {
@@ -20,10 +33,14 @@ async fn fetch_search(query: String) -> Result<SearchResponse, String> {
             albums: Vec::new(),
             artists: Vec::new(),
             playlists: Vec::new(),
+            provider_statuses: Vec::new(),
         });
     }
     let encoded = encode_query_component(trimmed);
-    let resp = Request::get(&format!("/api/search?q={encoded}"))
+    let url = format!(
+        "/api/search?q={encoded}&sources={source_filter}&include_youtube={include_youtube}"
+    );
+    let resp = Request::get(&url)
         .send()
         .await
         .map_err(|_| "Gagal menghubungi layanan pencarian katalog.".to_string())?;
@@ -41,6 +58,8 @@ pub fn SearchPage() -> impl IntoView {
     let navigate = use_navigate();
     let keyword = RwSignal::new(String::new());
     let active_query = RwSignal::new(String::new());
+    let selected_source = RwSignal::new("all".to_string());
+    let include_youtube = RwSignal::new(false);
     let debounce_seq = RwSignal::new(0_u64);
 
     Effect::new(move || {
@@ -49,7 +68,12 @@ pub fn SearchPage() -> impl IntoView {
         active_query.set(q);
     });
 
-    let search_res = LocalResource::new(move || fetch_search(active_query.get()));
+    let search_res = LocalResource::new(move || {
+        let q = active_query.get();
+        let src = selected_source.get();
+        let inc_yt = include_youtube.get();
+        fetch_search(q, src, inc_yt)
+    });
 
     let nav_for_clear = navigate.clone();
     let on_submit = move |ev: web_sys::SubmitEvent| {
@@ -57,6 +81,7 @@ pub fn SearchPage() -> impl IntoView {
         let raw = keyword.get_untracked();
         let trimmed = raw.trim().to_string();
         debounce_seq.update(|n| *n += 1);
+        include_youtube.set(true);
         active_query.set(trimmed.clone());
         if trimmed.is_empty() {
             navigate("/cari", Default::default());
@@ -69,6 +94,7 @@ pub fn SearchPage() -> impl IntoView {
     let clear_search = Callback::new(move |_| {
         keyword.set(String::new());
         active_query.set(String::new());
+        include_youtube.set(false);
         nav_for_clear("/cari", Default::default());
     });
 
@@ -98,6 +124,7 @@ pub fn SearchPage() -> impl IntoView {
                                 on:input=move |ev| {
                                     let val = event_target_value(&ev);
                                     keyword.set(val.clone());
+                                    include_youtube.set(false);
                                     if val.trim().is_empty() {
                                         debounce_seq.update(|n| *n += 1);
                                         active_query.set(String::new());
@@ -125,6 +152,34 @@ pub fn SearchPage() -> impl IntoView {
                         <button type="submit" class="btn btn--primary">"Cari"</button>
                     </div>
                 </div>
+                <div class="source-chip-rail" role="group" aria-label="Filter sumber audio">
+                    {SOURCE_FILTERS.into_iter().map(|(key, label)| {
+                        let key_cmp = key.to_string();
+                        let key_set = key.to_string();
+                        view! {
+                            <button
+                                type="button"
+                                class=move || {
+                                    if selected_source.get() == key_cmp {
+                                        "source-chip source-chip--active"
+                                    } else {
+                                        "source-chip"
+                                    }
+                                }
+                                aria-pressed=move || if selected_source.get() == key { "true" } else { "false" }
+                                on:click=move |_| {
+                                    if key_set == "youtube" {
+                                        include_youtube.set(true);
+                                    }
+                                    selected_source.set(key_set.clone());
+                                }
+                            >
+                                {label}
+                            </button>
+                        }
+                    }).collect_view()}
+                </div>
+
                 {move || (!keyword.get().is_empty()).then(|| view! {
                     <div class="state-panel__actions">
                         <button
@@ -166,6 +221,12 @@ pub fn SearchPage() -> impl IntoView {
                             </div>
                         }.into_any(),
                         Some(Ok(data)) => {
+                            let status_items = data
+                                .provider_statuses
+                                .iter()
+                                .filter(|s| !s.ok || (s.provider == ProviderId::Youtube && s.message.is_some()))
+                                .cloned()
+                                .collect::<Vec<_>>();
                             let no_results = data.tracks.is_empty()
                                 && data.albums.is_empty()
                                 && data.artists.is_empty()
@@ -173,12 +234,25 @@ pub fn SearchPage() -> impl IntoView {
 
                             if no_results {
                                 view! {
+                                    <>
+                                        {(!status_items.is_empty()).then(|| view! {
+                                            <ul class="provider-status-list" aria-label="Status sumber audio">
+                                                {status_items.into_iter().map(|st| view! {
+                                                    <li class="provider-status-item">
+                                                        <strong>{st.provider.display_label()}</strong>
+                                                        <span>": "</span>
+                                                        <span>{st.message.unwrap_or_default()}</span>
+                                                    </li>
+                                                }).collect_view()}
+                                            </ul>
+                                        })}
                                     <div class="state-panel">
                                         <h2 class="state-panel__title">{format!("Tidak ada hasil untuk \"{}\"", data.query)}</h2>
                                         <p class="state-panel__desc">
                                             "Coba kata kunci lain atau periksa ejaan judul lagu dan artis."
                                         </p>
                                     </div>
+                                    </>
                                 }.into_any()
                             } else {
                                 let tracks = data.tracks.clone();

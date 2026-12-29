@@ -63,3 +63,13 @@
   - Kedaluwarsa sesi dievaluasi langsung oleh SQLite (`strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+14 days')`) tanpa ketergantungan crate waktu tambahan.
   - Unggahan audio di frontend dikirim menggunakan `web_sys::FormData` dan `gloo_net::http::Request::body` — tetap **100% Rust tanpa JavaScript kustom**.
   - Validasi format dan ekstraksi durasi audio dijalankan di `spawn_blocking` menggunakan `lofty`, dengan pembersihan file sementara otomatis apabila validasi atau penyimpanan database gagal.
+
+---
+
+## ADR-007: Trait `MusicProvider` & Integrasi Streaming Online Multi-Sumber
+
+- **Status:** Diimplementasikan di branch `feat/online-streaming`
+- **Keputusan:**
+  - Menggunakan trait dyn-compatible `MusicProvider` di `crates/server/src/modules/providers/` dengan `tokio::task::JoinSet` dan `reqwest 0.13` (`rustls`).
+  - Memperluas tabel `tracks` (migrasi `0002_online_sources.sql`) beserta `track_sources` dan `provider_search_cache` agar playlist, favorit, dan riwayat dapat memuat lagu dari seluruh 5 sumber tanpa merombak relasi database.
+  - YouTube hanya dipanggil saat submit eksplisit (`include_youtube=true`) dengan cache 24 jam dan panel IFrame resmi terlihat minimal `200×200px` sesuai ToS.

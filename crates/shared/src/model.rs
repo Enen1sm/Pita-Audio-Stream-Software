@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-/// Origin type for an audio track stored in Pita.
+/// Origin type for an audio track stored or streamed in Pita.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceType {
     UserUpload,
     CreativeCommons,
+    ExternalStream,
+    YoutubeEmbed,
 }
 
 impl SourceType {
@@ -14,6 +16,8 @@ impl SourceType {
         match self {
             Self::UserUpload => "user_upload",
             Self::CreativeCommons => "creative_commons",
+            Self::ExternalStream => "external_stream",
+            Self::YoutubeEmbed => "youtube_embed",
         }
     }
 
@@ -22,9 +26,121 @@ impl SourceType {
         match value {
             "user_upload" => Some(Self::UserUpload),
             "creative_commons" => Some(Self::CreativeCommons),
+            "external_stream" => Some(Self::ExternalStream),
+            "youtube_embed" => Some(Self::YoutubeEmbed),
             _ => None,
         }
     }
+}
+
+/// Canonical identifier of a music catalog provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderId {
+    Local,
+    Audius,
+    Jamendo,
+    InternetArchive,
+    Youtube,
+}
+
+impl ProviderId {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Audius => "audius",
+            Self::Jamendo => "jamendo",
+            Self::InternetArchive => "internet_archive",
+            Self::Youtube => "youtube",
+        }
+    }
+
+    pub fn display_label(&self) -> &'static str {
+        match self {
+            Self::Local => "Lokal",
+            Self::Audius => "Audius",
+            Self::Jamendo => "Jamendo",
+            Self::InternetArchive => "Archive",
+            Self::Youtube => "YouTube",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "local" => Some(Self::Local),
+            "audius" => Some(Self::Audius),
+            "jamendo" => Some(Self::Jamendo),
+            "internet_archive" | "archive" => Some(Self::InternetArchive),
+            "youtube" => Some(Self::Youtube),
+            _ => None,
+        }
+    }
+}
+
+/// How the frontend should play a track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackKind {
+    #[default]
+    AudioStream,
+    YoutubeEmbed,
+}
+
+impl PlaybackKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::AudioStream => "audio_stream",
+            Self::YoutubeEmbed => "youtube_embed",
+        }
+    }
+
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "youtube_embed" => Self::YoutubeEmbed,
+            _ => Self::AudioStream,
+        }
+    }
+}
+
+/// Attribution and original link preserved for every merged duplicate source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackSourceLink {
+    pub provider: ProviderId,
+    pub external_id: String,
+    pub origin_url: String,
+    pub license_name: String,
+    pub license_url: Option<String>,
+    pub attribution_text: String,
+    #[serde(default)]
+    pub playback_kind: PlaybackKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_url: Option<String>,
+}
+
+/// Resolved playback instruction returned by `GET /api/tracks/{id}/playback`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PlaybackDescriptor {
+    AudioStream {
+        url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime_type: Option<String>,
+    },
+    YoutubeEmbed {
+        video_id: String,
+        watch_url: String,
+    },
+}
+
+/// Per-provider search health status returned alongside unified search results.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderStatus {
+    pub provider: ProviderId,
+    pub enabled: bool,
+    pub ok: bool,
+    pub result_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Mandatory ownership or Creative Commons attribution metadata for every track.
@@ -56,7 +172,7 @@ pub struct AlbumSummary {
     pub cover_url: Option<String>,
 }
 
-/// Summary representation of a track for lists and queues.
+/// Summary representation of a track for lists, search results, and queues.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrackSummary {
     pub id: String,
@@ -67,6 +183,30 @@ pub struct TrackSummary {
     pub album_title: Option<String>,
     pub duration_ms: i64,
     pub license: LicenseAttribution,
+    #[serde(default = "default_local_provider")]
+    pub provider: ProviderId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<String>,
+    #[serde(default)]
+    pub playback_kind: PlaybackKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<TrackSourceLink>,
+}
+
+fn default_local_provider() -> ProviderId {
+    ProviderId::Local
+}
+
+/// Request payload to persist an online search result into `tracks` before favoriting or queueing in a playlist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MaterializeTrackRequest {
+    pub track: TrackSummary,
 }
 
 /// Summary representation of a user playlist.
@@ -112,6 +252,8 @@ pub struct SearchResponse {
     pub albums: Vec<AlbumSummary>,
     pub artists: Vec<ArtistSummary>,
     pub playlists: Vec<PlaylistSummary>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provider_statuses: Vec<ProviderStatus>,
 }
 
 /// Ordered entry inside a playlist detail response.

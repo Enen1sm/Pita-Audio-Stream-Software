@@ -6,9 +6,9 @@ pub mod upload;
 use pita_shared::model::{
     AlbumDetailResponse, AlbumSummary, ArtistDetail, ArtistDetailResponse, ArtistSummary,
     CatalogOverviewResponse, CreatePlaylistRequest, FavoriteStatusResponse,
-    LibraryOverviewResponse, LicenseAttribution, PlayHistoryEntry, PlaylistDetailResponse,
-    PlaylistSummary, PlaylistTrackEntry, SearchResponse, SourceType, TrackSummary,
-    UpdatePlaylistRequest,
+    LibraryOverviewResponse, LicenseAttribution, PlayHistoryEntry, PlaybackKind,
+    PlaylistDetailResponse, PlaylistSummary, PlaylistTrackEntry, ProviderId, SearchResponse,
+    SourceType, TrackSourceLink, TrackSummary, UpdatePlaylistRequest,
 };
 use pita_shared::validation::validate_playlist_title;
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
@@ -19,8 +19,19 @@ use crate::error::AppError;
 fn map_track_row(row: &SqliteRow) -> TrackSummary {
     let raw_source: String = row.get("source_type");
     let source_type = SourceType::parse(&raw_source).unwrap_or(SourceType::UserUpload);
+    let provider_raw: String = row.get("provider");
+    let provider = ProviderId::parse(&provider_raw).unwrap_or(ProviderId::Local);
+    let playback_raw: String = row.get("playback_kind");
+    let playback_kind = PlaybackKind::parse(&playback_raw);
+    let id: String = row.get("id");
+    let external_stream_url: Option<String> = row.get("external_stream_url");
+    let stream_url = if provider == ProviderId::Local {
+        Some(format!("/api/tracks/{id}/stream"))
+    } else {
+        external_stream_url
+    };
     TrackSummary {
-        id: row.get("id"),
+        id,
         title: row.get("title"),
         artist_id: row.get("artist_id"),
         artist_name: row.get("artist_name"),
@@ -33,6 +44,13 @@ fn map_track_row(row: &SqliteRow) -> TrackSummary {
             license_url: row.get("license_url"),
             attribution_text: row.get("attribution_text"),
         },
+        provider,
+        external_id: row.get("external_id"),
+        origin_url: row.get("origin_url"),
+        artwork_url: row.get("artwork_url"),
+        playback_kind,
+        stream_url,
+        sources: Vec::new(),
     }
 }
 
@@ -89,7 +107,8 @@ pub async fn fetch_catalog_overview(
         SELECT
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM tracks t
         INNER JOIN artists a ON a.id = t.artist_id
         LEFT JOIN albums al ON al.id = t.album_id
@@ -177,6 +196,7 @@ pub async fn search_catalog(
             albums: Vec::new(),
             artists: Vec::new(),
             playlists: Vec::new(),
+            provider_statuses: Vec::new(),
         });
     }
 
@@ -187,7 +207,8 @@ pub async fn search_catalog(
         SELECT
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM tracks t
         INNER JOIN artists a ON a.id = t.artist_id
         LEFT JOIN albums al ON al.id = t.album_id
@@ -263,6 +284,7 @@ pub async fn search_catalog(
             })
             .collect(),
         playlists: playlist_rows.iter().map(map_playlist_row).collect(),
+        provider_statuses: Vec::new(),
     })
 }
 
@@ -293,7 +315,8 @@ pub async fn fetch_album_detail(
         SELECT
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM tracks t
         INNER JOIN artists a ON a.id = t.artist_id
         LEFT JOIN albums al ON al.id = t.album_id
@@ -358,7 +381,8 @@ pub async fn fetch_artist_detail(
         SELECT
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM tracks t
         INNER JOIN artists a ON a.id = t.artist_id
         LEFT JOIN albums al ON al.id = t.album_id
@@ -401,7 +425,8 @@ pub async fn fetch_library_overview(
         SELECT
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM favorites f
         INNER JOIN tracks t ON t.id = f.track_id
         INNER JOIN artists a ON a.id = t.artist_id
@@ -420,7 +445,8 @@ pub async fn fetch_library_overview(
             ph.id AS history_id, ph.played_ms, ph.played_at,
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM play_history ph
         INNER JOIN tracks t ON t.id = ph.track_id
         INNER JOIN artists a ON a.id = t.artist_id
@@ -520,7 +546,8 @@ pub async fn fetch_playlist_detail(
             pt.position,
             t.id, t.title, t.artist_id, a.name AS artist_name,
             t.album_id, al.title AS album_title, t.duration_ms,
-            t.source_type, t.license_name, t.license_url, t.attribution_text
+            t.source_type, t.license_name, t.license_url, t.attribution_text,
+            t.provider, t.external_id, t.origin_url, t.artwork_url, t.playback_kind, t.external_stream_url
         FROM playlist_tracks pt
         INNER JOIN tracks t ON t.id = pt.track_id
         INNER JOIN artists a ON a.id = t.artist_id
@@ -831,4 +858,177 @@ pub async fn clear_play_history(pool: &SqlitePool, user_id: &str) -> Result<(), 
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Persists an external online track (and all merged `track_sources`) idempotently into `tracks`
+/// so playlists, favorites, and play history can reference tracks from all 5 providers uniformly.
+pub async fn upsert_external_track(
+    pool: &SqlitePool,
+    track: &TrackSummary,
+) -> Result<TrackSummary, AppError> {
+    if track.provider == ProviderId::Local {
+        return Ok(track.clone());
+    }
+    let ext_id = track
+        .external_id
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| AppError::BadRequest("ID eksternal lagu tidak tersedia".to_string()))?;
+
+    let mut tx = pool.begin().await?;
+
+    let existing: Option<(String, String)> = sqlx::query_as(
+        "SELECT id, artist_id FROM tracks WHERE provider = ?1 AND external_id = ?2 LIMIT 1",
+    )
+    .bind(track.provider.as_str())
+    .bind(ext_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let (track_id, artist_id) = if let Some((tid, aid)) = existing {
+        (tid, aid)
+    } else {
+        let artist_name = if track.artist_name.trim().is_empty() {
+            track.provider.display_label().to_string()
+        } else {
+            track.artist_name.trim().to_string()
+        };
+        let found_artist: Option<(String,)> =
+            sqlx::query_as("SELECT id FROM artists WHERE lower(name) = lower(?1) LIMIT 1")
+                .bind(&artist_name)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let aid = if let Some((existing_aid,)) = found_artist {
+            existing_aid
+        } else {
+            let new_aid = Uuid::new_v4().to_string();
+            let slug = format!("{}-{}", track.provider.as_str(), &new_aid[..8]);
+            sqlx::query("INSERT INTO artists (id, name, slug) VALUES (?1, ?2, ?3)")
+                .bind(&new_aid)
+                .bind(&artist_name)
+                .bind(&slug)
+                .execute(&mut *tx)
+                .await?;
+            new_aid
+        };
+
+        let tid = format!("{}:{ext_id}", track.provider.as_str());
+        let mime_type = match track.playback_kind {
+            PlaybackKind::YoutubeEmbed => "video/youtube",
+            PlaybackKind::AudioStream => "audio/mpeg",
+        };
+        let source_type = match track.playback_kind {
+            PlaybackKind::YoutubeEmbed => SourceType::YoutubeEmbed,
+            PlaybackKind::AudioStream => match track.license.source_type {
+                SourceType::CreativeCommons => SourceType::CreativeCommons,
+                _ => SourceType::ExternalStream,
+            },
+        };
+        let origin_url = track
+            .origin_url
+            .clone()
+            .unwrap_or_else(|| format!("/api/tracks/{tid}/playback"));
+
+        sqlx::query(
+            r#"
+            INSERT INTO tracks (
+                id, title, artist_id, album_id, uploader_id, track_number,
+                duration_ms, audio_path, mime_type, file_size_bytes,
+                source_type, license_name, license_url, attribution_text,
+                provider, external_id, origin_url, artwork_url, playback_kind, external_stream_url
+            )
+            VALUES (?1, ?2, ?3, NULL, NULL, NULL, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+            "#,
+        )
+        .bind(&tid)
+        .bind(track.title.trim())
+        .bind(&aid)
+        .bind(track.duration_ms.max(0))
+        .bind(&origin_url)
+        .bind(mime_type)
+        .bind(source_type.as_str())
+        .bind(track.license.license_name.trim())
+        .bind(&track.license.license_url)
+        .bind(track.license.attribution_text.trim())
+        .bind(track.provider.as_str())
+        .bind(ext_id)
+        .bind(&origin_url)
+        .bind(&track.artwork_url)
+        .bind(track.playback_kind.as_str())
+        .bind(&track.stream_url)
+        .execute(&mut *tx)
+        .await?;
+
+        (tid, aid)
+    };
+
+    for src in &track.sources {
+        let src_id = Uuid::new_v4().to_string();
+        sqlx::query(
+            r#"
+            INSERT OR IGNORE INTO track_sources (
+                id, track_id, provider, external_id, origin_url,
+                license_name, license_url, attribution_text
+            )
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "#,
+        )
+        .bind(src_id)
+        .bind(&track_id)
+        .bind(src.provider.as_str())
+        .bind(&src.external_id)
+        .bind(&src.origin_url)
+        .bind(&src.license_name)
+        .bind(&src.license_url)
+        .bind(&src.attribution_text)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+
+    let mut stored = track.clone();
+    stored.id = track_id;
+    stored.artist_id = artist_id;
+    Ok(stored)
+}
+
+/// Fetches merged source links recorded for a persisted track.
+pub async fn fetch_track_sources(
+    pool: &SqlitePool,
+    track_id: &str,
+) -> Result<Vec<TrackSourceLink>, sqlx::Error> {
+    let rows = sqlx::query(
+        r#"
+        SELECT provider, external_id, origin_url, license_name, license_url, attribution_text
+        FROM track_sources
+        WHERE track_id = ?1
+        "#,
+    )
+    .bind(track_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let prov_raw: String = r.get("provider");
+            let provider = ProviderId::parse(&prov_raw).unwrap_or(ProviderId::Local);
+            let playback_kind = if provider == ProviderId::Youtube {
+                PlaybackKind::YoutubeEmbed
+            } else {
+                PlaybackKind::AudioStream
+            };
+            TrackSourceLink {
+                provider,
+                external_id: r.get("external_id"),
+                origin_url: r.get("origin_url"),
+                license_name: r.get("license_name"),
+                license_url: r.get("license_url"),
+                attribution_text: r.get("attribution_text"),
+                playback_kind,
+                stream_url: None,
+            }
+        })
+        .collect())
 }

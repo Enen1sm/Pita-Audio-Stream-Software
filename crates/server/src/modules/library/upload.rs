@@ -6,7 +6,9 @@ use std::path::Path;
 use axum::extract::Multipart;
 use lofty::file::{AudioFile, FileType};
 use lofty::probe::Probe;
-use pita_shared::model::{LicenseAttribution, SourceType, TrackSummary, UploadTrackResponse};
+use pita_shared::model::{
+    LicenseAttribution, PlaybackKind, ProviderId, SourceType, TrackSummary, UploadTrackResponse,
+};
 use pita_shared::validation::{
     validate_album_title, validate_artist_name, validate_license_attribution, validate_track_title,
 };
@@ -499,6 +501,13 @@ async fn persist_validated_upload(
                 album_title: album_display,
                 duration_ms: probed.duration_ms,
                 license: attribution,
+                provider: ProviderId::Local,
+                external_id: None,
+                origin_url: None,
+                artwork_url: None,
+                playback_kind: PlaybackKind::AudioStream,
+                stream_url: Some(format!("/api/tracks/{track_id}/stream")),
+                sources: Vec::new(),
             },
             stream_url: format!("/api/tracks/{track_id}/stream"),
         })

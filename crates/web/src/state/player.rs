@@ -2,7 +2,10 @@
 use gloo_net::http::Request;
 use leptos::html;
 use leptos::prelude::*;
-use pita_shared::model::{RecordPlayRequest, TrackSummary};
+use pita_shared::model::{
+    MaterializeTrackRequest, PlaybackDescriptor, PlaybackKind, ProviderId, RecordPlayRequest,
+    TrackSummary,
+};
 use pita_shared::queue::{PrevStep, QueueState, RepeatMode};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -40,6 +43,7 @@ pub struct PlayerState {
     pub error_message: RwSignal<Option<String>>,
     pub status_notice: RwSignal<Option<String>>,
     pub undo_queue_snapshot: RwSignal<Option<QueueState>>,
+    pub youtube_video_id: RwSignal<Option<String>>,
     pub queue_toggle_ref: NodeRef<html::Button>,
     last_logged_track_id: RwSignal<Option<String>>,
     runtime: StoredValue<Option<AudioRuntime>, LocalStorage>,
@@ -63,6 +67,7 @@ impl PlayerState {
             error_message: RwSignal::new(None),
             status_notice: RwSignal::new(None),
             undo_queue_snapshot: RwSignal::new(None),
+            youtube_video_id: RwSignal::new(None),
             queue_toggle_ref: NodeRef::new(),
             last_logged_track_id: RwSignal::new(None),
             runtime: StoredValue::new_local(None),
@@ -511,28 +516,117 @@ impl PlayerState {
         }
     }
 
+    /// Closes the visible YouTube IFrame panel and clears active video state.
+    pub fn close_youtube(&self) {
+        self.youtube_video_id.set(None);
+        if self
+            .current_track
+            .get_untracked()
+            .is_some_and(|t| t.playback_kind == PlaybackKind::YoutubeEmbed)
+        {
+            self.is_playing.set(false);
+        }
+    }
+
     fn load_and_play(&self, track: TrackSummary) {
-        let stream_url = format!("/api/tracks/{}/stream", track.id);
         self.current_track.set(Some(track.clone()));
         self.position_ms.set(0);
         self.duration_ms.set(track.duration_ms.max(0));
-        self.is_loading.set(true);
         self.error_message.set(None);
         self.last_logged_track_id.set(None);
-
         self.update_media_metadata(&track);
 
-        self.runtime.with_value(|rt| {
-            if let Some(rt) = rt {
-                rt.audio.set_src(&stream_url);
-                rt.audio.load();
+        // Materialize external track metadata in the background so play history & FK links work.
+        if track.provider != ProviderId::Local {
+            let mat_track = track.clone();
+            spawn_local(async move {
+                let body = MaterializeTrackRequest { track: mat_track };
+                if let Ok(req) = Request::post("/api/tracks/materialize").json(&body) {
+                    let _ = req.send().await;
+                }
+            });
+        }
+
+        if track.playback_kind == PlaybackKind::YoutubeEmbed {
+            self.pause();
+            self.is_loading.set(false);
+            let video_id = track
+                .external_id
+                .clone()
+                .unwrap_or_else(|| track.id.trim_start_matches("youtube:").to_string());
+            self.youtube_video_id.set(Some(video_id));
+            self.is_playing.set(true);
+            self.set_media_playback_state(MediaSessionPlaybackState::Playing);
+            return;
+        }
+
+        // Switching back to a standard AudioStream closes any open YouTube panel.
+        self.youtube_video_id.set(None);
+        self.is_loading.set(true);
+
+        let direct_url = if track.provider == ProviderId::Local {
+            Some(format!("/api/tracks/{}/stream", track.id))
+        } else {
+            track.stream_url.clone().filter(|s| !s.is_empty())
+        };
+
+        if let Some(stream_url) = direct_url {
+            self.runtime.with_value(|rt| {
+                if let Some(rt) = rt {
+                    rt.audio.set_src(&stream_url);
+                    rt.audio.load();
+                }
+            });
+            self.resume();
+            return;
+        }
+
+        // Internet Archive & expiring streams resolve playback URL on demand from backend.
+        let this = *self;
+        let track_id = track.id.clone();
+        spawn_local(async move {
+            match Request::get(&format!("/api/tracks/{track_id}/playback"))
+                .send()
+                .await
+            {
+                Ok(resp) if resp.ok() => {
+                    if let Ok(desc) = resp.json::<PlaybackDescriptor>().await {
+                        match desc {
+                            PlaybackDescriptor::AudioStream { url, .. } => {
+                                this.runtime.with_value(|rt| {
+                                    if let Some(rt) = rt {
+                                        rt.audio.set_src(&url);
+                                        rt.audio.load();
+                                    }
+                                });
+                                this.resume();
+                            }
+                            PlaybackDescriptor::YoutubeEmbed { video_id, .. } => {
+                                this.is_loading.set(false);
+                                this.youtube_video_id.set(Some(video_id));
+                                this.is_playing.set(true);
+                            }
+                        }
+                    } else {
+                        this.is_loading.set(false);
+                        this.error_message.set(Some(
+                            "Metadata aliran audio tidak dapat dibaca.".to_string(),
+                        ));
+                    }
+                }
+                _ => {
+                    this.is_loading.set(false);
+                    this.error_message.set(Some(
+                        "Gagal memuat URL stream dari penyedia eksternal.".to_string(),
+                    ));
+                }
             }
         });
-        self.resume();
     }
 
     fn stop_playback(&self) {
         self.pause();
+        self.youtube_video_id.set(None);
         self.current_track.set(None);
         self.position_ms.set(0);
         self.duration_ms.set(0);

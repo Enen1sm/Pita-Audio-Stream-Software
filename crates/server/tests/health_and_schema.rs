@@ -14,17 +14,7 @@ async fn health_and_empty_catalog_respond_ok() {
         .await
         .expect("in-memory sqlite migration succeeds");
 
-    let config = AppConfig {
-        host: "127.0.0.1".to_string(),
-        port: 0,
-        database_url: "sqlite::memory:".to_string(),
-        audio_dir: std::path::PathBuf::from("target/test-audio"),
-        static_dir: std::path::PathBuf::from("target/nonexistent-dist"),
-        cors_origin: "http://127.0.0.1:8080".to_string(),
-        max_upload_bytes: 1024,
-        seed_demo: false,
-        cookie_secure: false,
-    };
+    let config = AppConfig::for_tests(std::path::PathBuf::from("target/test-audio"), 1024, false);
 
     let app = build_router(AppState::new(pool, config));
 

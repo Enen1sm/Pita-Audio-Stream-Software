@@ -3,7 +3,7 @@ use gloo_net::http::Request;
 use leptos::prelude::*;
 use pita_shared::model::{
     AddPlaylistTrackRequest, CreatePlaylistRequest, FavoriteStatusResponse,
-    LibraryOverviewResponse, PlaylistSummary, TrackSummary,
+    LibraryOverviewResponse, MaterializeTrackRequest, PlaylistSummary, ProviderId, TrackSummary,
 };
 use wasm_bindgen_futures::spawn_local;
 
@@ -110,9 +110,18 @@ impl LibraryState {
             }
         });
 
+        let track_for_mat = track.clone();
         let fav_sig = self.favorite_ids;
         let tick_sig = self.version_tick;
         spawn_local(async move {
+            if track_for_mat.provider != ProviderId::Local
+                && let Ok(mat_req) =
+                    Request::post("/api/tracks/materialize").json(&MaterializeTrackRequest {
+                        track: track_for_mat,
+                    })
+            {
+                let _ = mat_req.send().await;
+            }
             let url = format!("/api/favorites/{track_id}");
             let req = if next_fav {
                 Request::post(&url)
@@ -175,6 +184,14 @@ impl LibraryState {
         this.picker_busy.set(true);
         this.picker_error.set(None);
         spawn_local(async move {
+            if track.provider != ProviderId::Local
+                && let Ok(mat_req) =
+                    Request::post("/api/tracks/materialize").json(&MaterializeTrackRequest {
+                        track: track.clone(),
+                    })
+            {
+                let _ = mat_req.send().await;
+            }
             let body = AddPlaylistTrackRequest { track_id: track.id };
             let res =
                 match Request::post(&format!("/api/playlists/{playlist_id}/tracks")).json(&body) {

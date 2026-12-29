@@ -12,6 +12,7 @@ tower-http = { version = "0.7.1", features = ["cors", "fs", "trace", "limit"] }
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "migrate"] }
 argon2 = "0.6.0"
 lofty = "0.22.3"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

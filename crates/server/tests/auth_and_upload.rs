@@ -58,17 +58,7 @@ async fn auth_session_isolation_and_audio_upload_work_end_to_end() {
         .expect("sqlite migration succeeds");
 
     let temp_audio_dir = std::env::temp_dir().join(format!("pita-auth-{}", uuid::Uuid::new_v4()));
-    let config = AppConfig {
-        host: "127.0.0.1".to_string(),
-        port: 0,
-        database_url: "sqlite::memory:".to_string(),
-        audio_dir: temp_audio_dir.clone(),
-        static_dir: std::path::PathBuf::from("target/nonexistent-dist"),
-        cors_origin: "http://127.0.0.1:8080".to_string(),
-        max_upload_bytes: 512_000,
-        seed_demo: false,
-        cookie_secure: false,
-    };
+    let config = AppConfig::for_tests(temp_audio_dir.clone(), 512_000, false);
     let app = build_router(AppState::new(pool, config));
 
     // Unauthenticated library & upload must fail with 401

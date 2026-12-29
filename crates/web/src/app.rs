@@ -6,6 +6,7 @@ use crate::components::mini_player::MiniPlayerDock;
 use crate::components::nav::{MobileBottomNav, TopNavBar};
 use crate::components::playlist_picker::PlaylistPickerDrawer;
 use crate::components::queue_drawer::QueueDrawer;
+use crate::components::youtube_panel::YoutubePanel;
 use crate::pages::auth::AuthPage;
 use crate::pages::detail::{AlbumDetailPage, ArtistDetailPage, PlaylistDetailPage};
 use crate::pages::home::HomePage;
@@ -51,6 +52,7 @@ pub fn App() -> impl IntoView {
                     </Routes>
                 </main>
                 <MiniPlayerDock />
+                <YoutubePanel />
                 <QueueDrawer />
                 <PlaylistPickerDrawer />
                 <MobileBottomNav />

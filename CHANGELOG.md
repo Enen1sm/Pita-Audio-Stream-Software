@@ -4,6 +4,14 @@ Semua perubahan penting pada proyek **Pita** dicatat di dokumen ini. Format meng
 
 ## [Unreleased]
 
+### Streaming Lagu Online Multi-Sumber (`feat/online-streaming`)
+- Menambahkan `docs/SOURCES.md` (ketentuan & rate limit Audius, Jamendo, Internet Archive, YouTube, dan lokal) dan `docs/features/online-streaming.md`.
+- Menambahkan migrasi SQLite `0002_online_sources.sql` (`tracks` multi-sumber, `track_sources`, dan `provider_search_cache`).
+- Mengimplementasikan trait Rust `MusicProvider` dengan 5 provider (`Local`, `Audius`, `Jamendo`, `Internet Archive`, `YouTube`), `ProviderRegistry` (eksekusi paralel, cache SQLite, graceful degradation, deduplikasi yang menyimpan seluruh tautan sumber & atribusi), serta `reqwest 0.13` (`rustls`).
+- Menambahkan endpoint `POST /api/tracks/materialize`, `GET /api/tracks/{id}/playback`, dan perluasan `GET /api/search?q=...&sources=...&include_youtube=...`.
+- Memperbarui `PlayerState`, `LibraryState`, `TrackList`, `SearchPage`, dan menambahkan komponen `YoutubePanel` terlihat (`>= 200×200px`) sesuai ToS YouTube.
+- Menambahkan test integrasi `crates/server/tests/providers_online.rs`.
+
 ### Fase 4 — Autentikasi & Unggah Audio
 - Menambahkan DTO auth & upload (`RegisterRequest`, `LoginRequest`, `AuthResponse`, `AuthSessionResponse`, `UploadTrackResponse`) serta validasi username, email, nama tampilan, kata sandi, artis, dan album di `crates/shared`.
 - Mengimplementasikan autentikasi berbasis `argon2` (Argon2id) dan cookie sesi `HttpOnly` (`pita_session`) yang tersimpan di tabel SQLite `sessions`, beserta extractor Axum `AuthUser` dan `OptionalAuthUser`.

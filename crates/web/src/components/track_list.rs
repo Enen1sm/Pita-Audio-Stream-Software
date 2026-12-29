@@ -1,7 +1,7 @@
 //! Shared track list component used across Home, Search, Album, Artist, and Favorites views.
 use leptos::prelude::*;
 use leptos_router::components::A;
-use pita_shared::model::TrackSummary;
+use pita_shared::model::{ProviderId, TrackSummary};
 use pita_shared::validation::format_duration_mmss;
 
 use crate::components::icons::{FolderPlusIcon, HeartIcon, PauseIcon, PlayIcon, PlusIcon};
@@ -52,6 +52,20 @@ pub fn TrackList(
                 });
                 let is_fav = Memo::new(move |_| library.is_favorite(&fav_track_id));
 
+                let provider_label = track.provider.display_label();
+                let provider_class = format!("source-badge source-badge--{}", track.provider.as_str());
+                let is_external = track.provider != ProviderId::Local;
+                let extra_sources_count = track.sources.len().saturating_sub(1);
+                let origin_link = track
+                    .origin_url
+                    .clone()
+                    .filter(|u| u.starts_with("http://") || u.starts_with("https://"));
+                let artist_node = if is_external {
+                    view! { <span class="track-sub">{track.artist_name}</span> }.into_any()
+                } else {
+                    view! { <A href=artist_href attr:class="track-sub track-link">{track.artist_name}</A> }.into_any()
+                };
+
                 view! {
                     <li class=move || if is_this_track.get() { "track-row track-row--active" } else { "track-row" }>
                         <button
@@ -96,13 +110,29 @@ pub fn TrackList(
                                 {title_for_play}
                             </button>
                             <div class="track-sub-row">
-                                <A href=artist_href attr:class="track-sub track-link">{track.artist_name}</A>
+                                {artist_node}
                                 {album_link.map(|(href, atitle)| view! {
                                     <A href=href attr:class="track-sub track-link">{atitle}</A>
                                 })}
+                                <span class=provider_class>{provider_label}</span>
                                 <span class="license-pill" title=track.license.attribution_text.clone()>
                                     {track.license.license_name}
                                 </span>
+                                {(extra_sources_count > 0).then(|| view! {
+                                    <span class="license-pill" title="Tersedia dari lebih dari satu sumber">
+                                        {format!("+{extra_sources_count} sumber")}
+                                    </span>
+                                })}
+                                {origin_link.map(|href| view! {
+                                    <a
+                                        href=href
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="track-sub track-link"
+                                    >
+                                        "Sumber asli"
+                                    </a>
+                                })}
                             </div>
                         </div>
 

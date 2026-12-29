@@ -23,17 +23,7 @@ async fn library_playlists_favorites_and_search_work_end_to_end() {
         .await
         .expect("demo seeder succeeds");
 
-    let config = AppConfig {
-        host: "127.0.0.1".to_string(),
-        port: 0,
-        database_url: "sqlite::memory:".to_string(),
-        audio_dir: temp_audio_dir.clone(),
-        static_dir: std::path::PathBuf::from("target/nonexistent-dist"),
-        cors_origin: "http://127.0.0.1:8080".to_string(),
-        max_upload_bytes: 1024,
-        seed_demo: true,
-        cookie_secure: false,
-    };
+    let config = AppConfig::for_tests(temp_audio_dir.clone(), 1024, true);
     let app = build_router(AppState::new(pool, config));
 
     // Register test listener and extract session cookie

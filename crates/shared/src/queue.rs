@@ -225,6 +225,13 @@ mod tests {
                 license_url: Some("https://creativecommons.org/publicdomain/zero/1.0/".to_string()),
                 attribution_text: "Uji CC0".to_string(),
             },
+            provider: crate::model::ProviderId::Local,
+            external_id: None,
+            origin_url: None,
+            artwork_url: None,
+            playback_kind: crate::model::PlaybackKind::AudioStream,
+            stream_url: Some(format!("/api/tracks/{id}/stream")),
+            sources: Vec::new(),
         }
     }
 

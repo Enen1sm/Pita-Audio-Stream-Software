@@ -8,9 +8,10 @@ use axum::routing::{delete, get, post, put};
 use pita_shared::model::{
     AddPlaylistTrackRequest, AlbumDetailResponse, ArtistDetailResponse, AuthResponse,
     AuthSessionResponse, CatalogOverviewResponse, CreatePlaylistRequest, FavoriteStatusResponse,
-    HealthResponse, LibraryOverviewResponse, LoginRequest, PlaylistDetailResponse, PlaylistSummary,
-    RecordPlayRequest, RegisterRequest, ReorderPlaylistRequest, SearchResponse,
-    TrackDetailResponse, UpdatePlaylistRequest, UploadTrackResponse,
+    HealthResponse, LibraryOverviewResponse, LoginRequest, MaterializeTrackRequest,
+    PlaybackDescriptor, PlaylistDetailResponse, PlaylistSummary, ProviderId, RecordPlayRequest,
+    RegisterRequest, ReorderPlaylistRequest, SearchResponse, TrackDetailResponse, TrackSummary,
+    UpdatePlaylistRequest, UploadTrackResponse,
 };
 use serde::Deserialize;
 use tower_http::cors::{Any, CorsLayer};
@@ -26,6 +27,10 @@ use crate::modules::{library, player};
 struct SearchQueryParams {
     #[serde(default)]
     q: String,
+    #[serde(default)]
+    sources: Option<String>,
+    #[serde(default)]
+    include_youtube: bool,
 }
 
 /// Builds the Axum router with auth, API endpoints, multipart audio upload,
@@ -70,10 +75,12 @@ pub fn build_router(state: AppState) -> Router {
             "/tracks/upload",
             post(upload_track_handler).layer(DefaultBodyLimit::max(upload_limit_bytes)),
         )
+        .route("/tracks/materialize", post(materialize_track_handler))
         .route(
             "/tracks/{id}",
             get(track_detail_handler).delete(delete_track_handler),
         )
+        .route("/tracks/{id}/playback", get(track_playback_handler))
         .route("/tracks/{id}/stream", get(track_stream_handler))
         .route("/tracks/{id}/play", post(record_play_handler));
 
@@ -173,8 +180,62 @@ async fn search_handler(
     Query(params): Query<SearchQueryParams>,
 ) -> Result<Json<SearchResponse>, AppError> {
     let user_id = user.as_ref().map(|u| u.id.as_str());
-    let res = library::search_catalog(&state.pool, &params.q, user_id).await?;
+    let selected_sources: Option<Vec<ProviderId>> = params
+        .sources
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"))
+        .map(|s| s.split(',').filter_map(ProviderId::parse).collect());
+
+    let local_only = selected_sources
+        .as_deref()
+        .is_some_and(|list| list.len() == 1 && list[0] == ProviderId::Local);
+
+    let mut res = library::search_catalog(&state.pool, &params.q, user_id).await?;
+    let trimmed_q = params.q.trim();
+    if trimmed_q.is_empty() {
+        return Ok(Json(res));
+    }
+
+    if !local_only && state.config.online_providers_enabled {
+        let (online_tracks, statuses) = state
+            .providers
+            .search_all(
+                trimmed_q,
+                selected_sources.as_deref(),
+                params.include_youtube,
+                8,
+            )
+            .await;
+        res.tracks = online_tracks;
+        res.provider_statuses = statuses;
+    } else if local_only {
+        res.provider_statuses = vec![pita_shared::model::ProviderStatus {
+            provider: ProviderId::Local,
+            enabled: true,
+            ok: true,
+            result_count: res.tracks.len(),
+            message: None,
+        }];
+    }
+
     Ok(Json(res))
+}
+
+async fn materialize_track_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<MaterializeTrackRequest>,
+) -> Result<Json<TrackSummary>, AppError> {
+    let saved = library::upsert_external_track(&state.pool, &payload.track).await?;
+    Ok(Json(saved))
+}
+
+async fn track_playback_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<PlaybackDescriptor>, AppError> {
+    let descriptor = player::resolve_playback_for_track(&state.pool, &state.providers, &id).await?;
+    Ok(Json(descriptor))
 }
 
 async fn album_detail_handler(

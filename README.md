@@ -2,7 +2,7 @@
 
 **Pita** adalah aplikasi web (PWA) audio streaming berbasis Rust dengan pengalaman inti setara layanan musik modern (pemutaran berkesinambungan dengan mini player, antrean, pencarian, pustaka, playlist, favorit, riwayat putar, unggah audio, dan kontrol Media Session), dibangun di atas identitas visual sendiri serta kepatuhan konten legal (file milik pengguna dan musik berlisensi Creative Commons).
 
-> **Status saat ini:** Fase 4 selesai di branch `feat/phase-4-auth-upload` (Autentikasi Argon2id + cookie sesi `HttpOnly`, isolasi koleksi per akun, dan unggah audio multipart dengan validasi `lofty` serta atribusi lisensi CC). Menunggu persetujuan untuk merge ke `main` dan masuk ke Fase 5 (Polish, PWA, Aksesibilitas & Deploy).
+> **Status saat ini:** Fase 0–4 sudah di-merge ke `main`. Fitur **Streaming Lagu Online Multi-Sumber** (`Local`, `Audius`, `Jamendo`, `Internet Archive`, `YouTube`) selesai di branch `feat/online-streaming` — menunggu review & merge sebelum Fase 5 (Polish, PWA, Aksesibilitas & Deploy).
 
 ## Menjalankan Secara Lokal (Pengembangan)
 

@@ -80,13 +80,13 @@ pub fn UploadPage() -> impl IntoView {
     let on_source_change = move |next_source: SourceType| {
         source_type.set(next_source.clone());
         match next_source {
-            SourceType::UserUpload => {
-                license_name.set("Hak Milik Pribadi".to_string());
-                license_url.set(String::new());
-            }
             SourceType::CreativeCommons => {
                 license_name.set("CC BY 4.0".to_string());
                 license_url.set(cc_default_url("CC BY 4.0").to_string());
+            }
+            _ => {
+                license_name.set("Hak Milik Pribadi".to_string());
+                license_url.set(String::new());
             }
         }
     };
@@ -425,16 +425,6 @@ pub fn UploadPage() -> impl IntoView {
                             <div class="field-group">
                                 <label class="field-label" for="upload-license-name">"Nama lisensi"</label>
                                 {move || match source_type.get() {
-                                    SourceType::UserUpload => view! {
-                                        <input
-                                            id="upload-license-name"
-                                            class="text-input"
-                                            type="text"
-                                            required
-                                            prop:value=move || license_name.get()
-                                            on:input=move |ev| license_name.set(event_target_value(&ev))
-                                        />
-                                    }.into_any(),
                                     SourceType::CreativeCommons => view! {
                                         <select
                                             id="upload-license-name"
@@ -448,6 +438,16 @@ pub fn UploadPage() -> impl IntoView {
                                             <option value="CC BY-NC 4.0">"Creative Commons NonCommercial (CC BY-NC 4.0)"</option>
                                             <option value="CC BY-ND 4.0">"Creative Commons NoDerivatives (CC BY-ND 4.0)"</option>
                                         </select>
+                                    }.into_any(),
+                                    _ => view! {
+                                        <input
+                                            id="upload-license-name"
+                                            class="text-input"
+                                            type="text"
+                                            required
+                                            prop:value=move || license_name.get()
+                                            on:input=move |ev| license_name.set(event_target_value(&ev))
+                                        />
                                     }.into_any(),
                                 }}
                             </div>
